@@ -1456,8 +1456,9 @@
   }
   // ----- which pay covers which payment (13 Dec 2026, the user: 'aftermust be paid and covers everything until my next salary …
   // it should be dynamic, payment due must depend on when is the next salary') -----
-  // A payment is paid from the last payday before it (one due on a payday comes out before that pay lands, so the pay before
-  // covers it). The paydays come from Setup's pay schedule, so changing the schedule regroups the costs (apRegroup).
+  // A payment is paid from the last payday on or before it: a pay on the 15th covers the 15th up to the day before the next
+  // payday (the user: 'if salary is 15 i should only pay until jan 14'). The paydays come from Setup's pay schedule, so
+  // changing the schedule regroups the costs (apRegroup).
   const apOrder = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.name.localeCompare(b.name);
   function apGroups(lines) {
     if (!lines.length) return [];
@@ -1465,7 +1466,7 @@
     const pd = paydays(lo, hi), g = new Map();
     for (const x of lines) {
       const d = parse(x.d);
-      let P = null; for (const q of pd) if (q < d) P = q; else break;
+      let P = null; for (const q of pd) if (q <= d) P = q; else break;
       if (!P) P = pd[0] || d;
       const k = ymd(P);
       if (!g.has(k)) { const N = pd.find(q => q > P) || null; g.set(k, { from: k, to: N ? ymd(N) : null, lines: [] }); }
@@ -1548,7 +1549,7 @@
     const fd = s => { const d = parse(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
     const rows = apGroups(res.lines).map(gr => {
       const it = S.items.find(x => x.ap && x.ap.from === gr.from);
-      return row(apPayName(gr.from), `${gr.lines.length} payment${gr.lines.length === 1 ? '' : 's'} · ${apDays(gr.lines)} · from your ${fd(gr.from)} pay${gr.to ? `, before the ${fd(gr.to)} pay` : ''}`, money(apSum(gr.lines), p.home), it ? 'update' : '');
+      return row(apPayName(gr.from), `${gr.lines.length} payment${gr.lines.length === 1 ? '' : 's'} · ${apDays(gr.lines)} · from your ${fd(gr.from)} pay${gr.to ? `, until ${fd(ymd(addDays(parse(gr.to), -1)))}` : ''}`, money(apSum(gr.lines), p.home), it ? 'update' : '');
     }).join('') + res.monthly.map(g => {
       const f = g.pays[0], l = g.pays[g.pays.length - 1], left = f.n && f.k ? f.n - f.k + 1 : g.pays.length, fd = parse(f.d), ld = parse(l.d);
       const it = S.items.find(x => x.ap && x.ap.order === g.order && !x.until);
