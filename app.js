@@ -40,6 +40,7 @@
     refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
     check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    paste: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>',
     up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
     cal: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -554,7 +555,7 @@
       <div class="tabs" role="tablist" aria-label="Budget lists">${tabs}</div>
       <div class="panel" id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${body(tab)}</div>
       <div class="cols">${cols}</div>
-    </div><button type="button" class="fab" data-act="fab" aria-label="Add a cost or upload the Afterpay file" title="Add a cost, or upload the Afterpay file">${ICON.plus}</button>${navHtml()}`;
+    </div><button type="button" class="fab" data-act="fab" aria-label="Add a cost, or upload or paste the Afterpay list" title="Add a cost, or upload or paste the Afterpay list">${ICON.plus}</button>${navHtml()}`;
   }
 
   // Ring chart: each slice's share of base. Slice colours come from the theme.
@@ -591,6 +592,7 @@
   function renderDlg() {
     if (dlg.kind === 'fab') { $modal.innerHTML = fabHtml(); return; }
     if (dlg.kind === 'ap-file') { $modal.innerHTML = apFileHtml(); return; }
+    if (dlg.kind === 'ap-paste') { $modal.innerHTML = apPasteHtml(); return; }
     const p = S.profile, mk = vm(), t = vmFrom(), otherName = CUR[p.other].country;
     if (dlg.kind === 'sent') {
       const open = otherOpen(mk), had = (S.sent || {})[mk];
@@ -1407,15 +1409,27 @@
     if (m) { const mi = MON.findIndex(x => m[1].toLowerCase().startsWith(x.toLowerCase())); if (mi >= 0) return ymd(new Date(+m[3], mi, +m[2])); }
     return null;
   }
+  // Rows from a file or from text pasted out of MUSE (13 Dec 2026): plain CSV, a table copied as tab-separated text,
+  // or a Markdown table; ``` fences and any sentence before or after the table are ignored.
+  function apRows(text) {
+    const L = String(text || '').replace(/^﻿/, '').split(/\r?\n/).filter(l => !/^\s*```/.test(l));
+    const md = L.filter(l => /^\s*\|.*\|\s*$/.test(l));
+    if (md.length >= 2) return md.filter(l => !/^[\s|:-]+$/.test(l)).map(l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim()));
+    if (L.some(l => l.includes('\t'))) return L.filter(l => l.includes('\t')).map(l => l.split('\t').map(c => c.trim().replace(/^"(.*)"$/, '$1'))).filter(r => r.some(c => c));
+    return csvRows(L.join('\n'));
+  }
   // → { months: [{ month, lines }], monthly: [{ order, store, pays }], count } or { error }
   function apRead(text) {
-    const rows = csvRows(String(text || '').replace(/^﻿/, ''));
-    if (rows.length < 2) return { error: 'That file has no payments under the header.' };
+    let rows = apRows(text);
+    // the header is the first row naming a due date and an amount (skips a sentence above the table)
+    const hi = rows.findIndex(r => r.some(c => /due/i.test(c)) && r.some(c => /amount/i.test(c)));
+    if (hi > 0) rows = rows.slice(hi);
+    if (rows.length < 2) return { error: 'No payments found. Copy the whole list from MUSE, with its header row (Due date, Retailer, Amount).' };
     const h = rows[0].map(x => x.toLowerCase().replace(/\s+/g, ' ').trim());
     const find = (...names) => { for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } for (const n of names) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return i; } return -1; };
     const cD = find('due date', 'date', 'due'), cR = find('retailer', 'merchant', 'store', 'shop'), cO = find('afterpay order number', 'order number', 'order #', 'order');
     const cP = find('payment', 'instalment', 'installment'), cA = find('amount (aud)', 'amount'), cT = find('type'), cC = find('category', 'plan');
-    if (cD < 0 || cR < 0 || cA < 0) return { error: 'The file needs Due date, Retailer and Amount columns.' };
+    if (cD < 0 || cR < 0 || cA < 0) return { error: 'The list needs Due date, Retailer and Amount columns.' };
     const from = ymd(new Date(today().getFullYear(), today().getMonth(), 1)), months = new Map(), monthly = new Map();
     let count = 0, bad = 0;
     for (const r of rows.slice(1)) {
@@ -1436,7 +1450,7 @@
       if (!months.has(mk)) months.set(mk, []);
       months.get(mk).push({ name: store, amt, bk, d, meta: `${kn ? `${k}/${n}${k === n ? ' last' : ''} · ` : ''}${dt.getDate()} ${MON[dt.getMonth()]}` });
     }
-    if (!count) return { error: bad ? 'No payments could be read from that file.' : 'That file has no payments from this month on.' };
+    if (!count) return { error: bad ? 'No payments could be read from that list.' : 'That list has no payments from this month on.' };
     const ms = [...months.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([month, lines]) => ({ month, lines: lines.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.name.localeCompare(b.name)) }));
     const mo = [...monthly.values()].map(g => Object.assign(g, { pays: g.pays.sort((a, b) => a.d < b.d ? -1 : 1) }));
     return { months: ms, monthly: mo, count, bad };
@@ -1509,11 +1523,51 @@
       <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="cancel" title="Close without changing anything">Cancel</button><button type="button" class="btn" data-act="ap-file-add" title="Add these costs to your budget">Add to my costs</button></div>
     </div></div>`;
   }
+  // Paste the list straight from MUSE: no file to save.
+  function apPasteHtml() {
+    const clip = !!(navigator.clipboard && navigator.clipboard.readText);
+    return `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+      <div class="dlg-head"><h2 id="dlg-t">Paste Afterpay list</h2></div>
+      <p class="sub">In MUSE, open the Afterpay CSV and tap Copy (or copy the list from the chat), then paste it here.</p>
+      ${clip ? `<button type="button" class="btn-ghost ap-clip" data-act="ap-paste-clip" title="Paste what you copied in MUSE">${ICON.paste}Paste from clipboard</button>` : ''}
+      <textarea id="ap-paste" class="inp ap-paste" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Due date,Category,Retailer,Afterpay order number,Payment,Amount (AUD),Type&#10;2026-12-19,Afterpay Pay in 4,JB Hi-Fi,1045921921,2 of 4,37.25,Pay in 4" aria-label="Afterpay list from MUSE">${esc(dlg.text || '')}</textarea>
+      ${dlg.err ? `<p class="ap-err" role="alert">${esc(dlg.err)}</p>` : ''}
+      <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="cancel" title="Close without changing anything">Cancel</button><button type="button" class="btn" data-act="ap-paste-read" title="Read the pasted list and show what it will add"${(dlg.text || '').trim() ? '' : ' disabled'}>Read list</button></div>
+    </div></div>`;
+  }
+  function apPasteRead() {
+    const res = apRead(dlg.text || '');
+    if (res.error) { dlg.err = res.error; renderDlg(); return; }
+    dlg = { kind: 'ap-file', res, name: 'Pasted from MUSE' }; renderDlg();
+  }
+  // What was pasted or copied: the text, or a copied file (iPhone share sheet › Copy on the CSV copies the file itself).
+  function apPasted(text) {
+    if (!dlg || dlg.kind !== 'ap-paste') return;
+    dlg.text = text || ''; dlg.err = dlg.text.trim() ? null : 'Nothing was copied. In MUSE, open the CSV and tap Copy first.';
+    if (dlg.err) { renderDlg(); return; }
+    apPasteRead();
+  }
+  async function apClip() {
+    try {
+      if (navigator.clipboard.read) {
+        for (const item of await navigator.clipboard.read()) {
+          const ty = item.types.find(t => /csv|text\/plain|text\/tab/i.test(t)) || item.types.find(t => /^text\//.test(t) && t !== 'text/html');
+          if (ty) return apPasted(await (await item.getType(ty)).text());
+        }
+      }
+      return apPasted(await navigator.clipboard.readText());
+    } catch (e) {
+      if (!dlg || dlg.kind !== 'ap-paste') return;
+      dlg.err = "Couldn't read the clipboard. Press and hold in the box, then tap Paste."; renderDlg();
+      const t = document.getElementById('ap-paste'); if (t) t.focus();
+    }
+  }
   function fabHtml() {
     const listName = tab === 'other' && !single() ? CUR[S.profile.other].country : single() ? 'Costs' : 'Local';
     return `<div class="overlay fab-ov" data-act="scrim"><div class="fab-menu" role="menu" aria-label="Add">
       <button type="button" role="menuitem" class="fab-i" data-act="fab-add" title="Add a cost to ${esc(listName)}"><span class="fab-ic">${ICON.plus}</span><span><b>Add a cost</b><small>${esc(listName)}</small></span></button>
       <label role="menuitem" class="fab-i" title="Upload the Afterpay payments file (CSV)"><input type="file" class="ap-csv-in" accept=".csv,text/csv,text/plain" hidden><span class="fab-ic">${ICON.up}</span><span><b>Upload Afterpay file</b><small>Makes a cost for each month</small></span></label>
+      <button type="button" role="menuitem" class="fab-i" data-act="fab-paste" title="Paste the Afterpay list copied from MUSE, no file needed"><span class="fab-ic">${ICON.paste}</span><span><b>Paste Afterpay list</b><small>Copied from MUSE, no file needed</small></span></button>
     </div></div>`;
   }
 
@@ -1622,8 +1676,11 @@
       const b = e.target.closest('[data-act]');
       if (!b || b.disabled) return;
       const act = b.dataset.act;
+      if (dlg.kind === 'fab' && act === 'fab-paste') { dlg = { kind: 'ap-paste', text: '' }; renderDlg(); const t = document.getElementById('ap-paste'); if (t) t.focus(); return; }
       if (dlg.kind === 'fab') { if (act === 'fab-add') { closeDlg(); openEditor(null, tab === 'other' && !single() ? 'other' : 'home'); } return; }
       if (act === 'ap-file-add') { apApply(dlg.res); return; }
+      if (act === 'ap-paste-read') { apPasteRead(); return; }
+      if (act === 'ap-paste-clip') { apClip(); return; }
       if (act === 'cancel') closeDlg();
       else if (act === 'sent-save') saveSent();
       else if (act === 'sent-del') { const mk = vm(), was = S.sent[mk]; delete S.sent[mk]; save(); closeDlg(); render(); toast('Money sent removed', { label: 'Undo', run: () => { S.sent[mk] = was; save(); render(); } }); }
@@ -1667,8 +1724,17 @@
     else if (act === 'sub-add') { draft.subs.push({ name: '', amt: '' }); renderEditor(); const el = document.querySelector(`[data-subn="${draft.subs.length - 1}"]`); if (el) el.focus(); }
     else if (act === 'sub-del') { draft.subs.splice(+b.dataset.i, 1); renderEditor(); }
   });
+  // Pasting into the Afterpay box: a copied CSV file is read as a file, text as text; either goes straight to the preview.
+  $modal.addEventListener('paste', e => {
+    if (!dlg || dlg.kind !== 'ap-paste' || e.target.id !== 'ap-paste') return;
+    const cd = e.clipboardData, f = cd && cd.files && cd.files[0];
+    if (f) { e.preventDefault(); f.text().then(apPasted); return; }
+    const t = cd && cd.getData('text/plain');
+    if (t) { e.preventDefault(); apPasted(t); }
+  });
   $modal.addEventListener('input', e => {
     if (dlg) {
+      if (e.target.id === 'ap-paste') { dlg.text = e.target.value; dlg.err = null; const r = document.querySelector('[data-act="ap-paste-read"]'); if (r) r.disabled = !e.target.value.trim(); const er = document.querySelector('.ap-err'); if (er) er.remove(); return; }
       if (e.target.id === 'sent-amt') { dlg.amt = e.target.value; const c = document.getElementById('sent-conv'); if (c) c.innerHTML = sentConv(); }
       return;
     }
