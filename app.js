@@ -66,7 +66,6 @@
   let dlg = null;
   let saveDraft = null; // amount typed in Overview › To savings, not saved yet
   let openSubs = new Set(); // costs whose breakdown is open in the list
-  let apOpen = new Set(), apAheadOn = false; // Afterpay cards opened (by payday) and the Coming up list
   let viewMonth = null;  // month shown on the Budget screen ('YYYY-MM'); null = this month
   let confirmReset = false;
   let confirmRp = null; // restore point waiting for a second tap
@@ -498,7 +497,7 @@
         const occ = occurrences(it, from, to), n = occ.length, dd = nd ? daysBetween(t, nd) : null, ds = debtState(it);
         const subsN = it.subs && it.subs.length ? it.subs.length : 0, subsOpen = subsN && openSubs.has(it.id);
         const subsBtn = subsN ? `<button type="button" class="exp${subsOpen ? ' on' : ''}" data-act="subs" data-id="${it.id}" aria-expanded="${!!subsOpen}" aria-label="${subsOpen ? 'Hide' : 'Show'} what's in ${esc(it.name)}">${ICON.chev}</button>` : '';
-        const subsList = subsOpen && it.bnpl ? apSubsHtml(it) : subsOpen ? `<div class="subs">${it.subs.map(x => `<div class="subl"><span>${esc(x.name)}</span><span>${money(x.amt, it.cur)}</span></div>`).join('')}<div class="subl t"><span>Total</span><span>${money(it.amt, it.cur)}</span></div></div>` : '';
+        const subsList = subsOpen && isAp(it) ? apSubsHtml(it) : subsOpen ? `<div class="subs">${it.subs.map(x => `<div class="subl"><span>${esc(x.name)}</span><span>${money(x.amt, it.cur)}</span></div>`).join('')}<div class="subl t"><span>Total</span><span>${money(it.amt, it.cur)}</span></div></div>` : '';
         const sw = n ? `<button type="button" class="sw${off ? '' : ' on'}" data-act="count" data-id="${it.id}" role="switch" aria-checked="${!off}" aria-label="Count ${esc(it.name)} in ${esc(MON_LONG[mon])}" title="${off ? 'Not counted in ' : 'Counted in '}${esc(MON_LONG[mon])}"><i></i></button>` : '';
         const del = `<button type="button" class="swipe-del" data-act="swipe-del" data-id="${it.id}" tabindex="-1" aria-label="Delete ${esc(it.name)}">Delete</button>`;
         if (off) return `<div class="row-w is-off">${del}${sw}<button type="button" class="row has-tick" data-act="edit" data-id="${it.id}">
@@ -522,7 +521,7 @@
       const rows = list.filter(x => !x.off).map(rowHtml).join('')
         + (offList.length ? `<div class="grp-off">Not counted in ${esc(MON_LONG[mon])} · ${money(offTotal, p.home)}</div>` + offList.map(rowHtml).join('') : '');
       const empty = `<div class="empty"><b>No ${key === 'other' ? esc(otherName) + ' ' : one ? '' : 'local '}costs yet</b><span>${key === 'other' ? 'Money you send or pay in ' + esc(otherName) + ' — family allowance, loans, bills.' : 'Rent, groceries, phone, transport, bills.'}</span></div>`;
-      return listHead(key) + (key === 'home' ? apCardHtml() : '') + (rows || empty) + `<button type="button" class="add-btn" data-act="add" data-list="${key}">${ICON.plus}Add a cost</button>`;
+      return listHead(key) + (rows || empty) + `<button type="button" class="add-btn" data-act="add" data-list="${key}">${ICON.plus}Add a cost</button>`;
     };
     const cols = [['other', otherName, 'dot-other'], ['home', homeName, 'dot-home'], ['over', 'Overview', 'dot-over']]
       .filter(x => !one || x[0] !== 'other').map(([k, label, dot]) => `<section class="col col-${k}" aria-label="${esc(label)}"><header class="col-h"><span class="dot ${dot}"></span><h2>${esc(label)}</h2></header><div class="col-b">${body(k)}</div></section>`).join('');
@@ -539,7 +538,6 @@
         <span class="msw-m"><b>${MON_LONG[mon]} ${from.getFullYear()}</b>${isNow ? '' : '<button type="button" class="link" data-act="mon-now">Back to this month</button>'}</span>
         <button type="button" class="x-btn" data-act="mon" data-d="1" aria-label="Next month"${mk >= monthShift(12) ? ' disabled' : ''}>${ICON.chevR}</button>
       </div>
-      ${apBellHtml()}
       <section class="hero" aria-label="${esc(MON_LONG[mon])}">
         <div class="hero-top">
           <div><div class="hero-label">${left >= 0 ? 'Leftover' : 'Over budget'} · ${MON_LONG[mon]}</div><div class="hero-amt${left < 0 ? ' neg' : ''}">${money(Math.abs(left), p.home)}</div></div>
@@ -556,7 +554,7 @@
       <div class="tabs" role="tablist" aria-label="Budget lists">${tabs}</div>
       <div class="panel" id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${body(tab)}</div>
       <div class="cols">${cols}</div>
-    </div><button type="button" class="fab" data-act="fab" aria-label="Add a cost or Afterpay" title="Add a cost, upload an Afterpay CSV, or open Afterpay">${ICON.plus}</button>${navHtml()}`;
+    </div><button type="button" class="fab" data-act="fab" aria-label="Add a cost or upload the Afterpay file" title="Add a cost, or upload the Afterpay file">${ICON.plus}</button>${navHtml()}`;
   }
 
   // Ring chart: each slice's share of base. Slice colours come from the theme.
@@ -592,8 +590,7 @@
   }
   function renderDlg() {
     if (dlg.kind === 'fab') { $modal.innerHTML = fabHtml(); return; }
-    if (dlg.kind === 'ap-plans') { $modal.innerHTML = apPlansHtml(); return; }
-    if (dlg.kind === 'ap-diff') { $modal.innerHTML = apDiffHtml(); return; }
+    if (dlg.kind === 'ap-file') { $modal.innerHTML = apFileHtml(); return; }
     const p = S.profile, mk = vm(), t = vmFrom(), otherName = CUR[p.other].country;
     if (dlg.kind === 'sent') {
       const open = otherOpen(mk), had = (S.sent || {})[mk];
@@ -963,7 +960,7 @@
   // ---------- cost editor ----------
   function openEditor(it, list) {
     const p = S.profile;
-    draft = it ? Object.assign({}, it, { amt: String(it.amt), left: it.left ? String(it.left) : '', every: String(it.every || 2), optional: !!it.optional, countNow: counted(it, vm()), subs: it.subs && (it.subs.length || it.bnpl) ? it.subs.map(x => Object.assign({ name: x.name, amt: String(x.amt) }, x.bk ? { bk: x.bk } : {}, x.sep ? { sep: true } : {}, x.paid ? { paid: true } : {})) : null })
+    draft = it ? Object.assign({}, it, { amt: String(it.amt), left: it.left ? String(it.left) : '', every: String(it.every || 2), optional: !!it.optional, countNow: counted(it, vm()), subs: it.subs && (it.subs.length || isAp(it)) ? it.subs.map(x => Object.assign({ name: x.name, amt: String(x.amt) }, x.bk ? { bk: x.bk } : {}, x.meta ? { meta: x.meta } : {}, x.sep ? { sep: true } : {}, x.paid ? { paid: true } : {})) : null })
       : { id: null, list, name: '', amt: '', cur: list === 'home' ? p.home : p.other, rep: 'month', every: '2', due: ymd(vm() === monthKey(today()) ? today() : vmFrom()), left: '', optional: false, countNow: true, subs: null };
     clearTimeout(toastTimer);
     $toast.hidden = true;
@@ -1035,12 +1032,9 @@
           <button type="button" class="btn-danger" data-act="rm-yes" title="${fromHere ? 'Remove from ' + monName(mk) + ' and later months' : 'Remove this cost'}">Remove</button></div></div>`
       : `<button type="button" class="btn-danger sh-rm" data-act="remove" title="Remove this cost">Remove cost</button>`;
     const curs = p.home === p.other || single() ? '' : `<div class="seg" role="group" aria-label="Currency">${[p.other, p.home].map(c => `<button type="button" data-act="cur" data-cur="${c}" aria-pressed="${d.cur === c}" aria-label="${esc(CUR[c].country)} currency" title="${d.cur === c ? 'Amount in ' + esc(CUR[c].code || c) : 'Switch to ' + esc(sym(c).trim()) + ' — the amount converts at today\'s rate'}">${esc(sym(c).trim())}</button>`).join('')}</div>`;
-    const anySep = d.subs && d.subs.some(x => x.bk);
     const lines = d.subs ? `<div class="bls">
-        ${anySep ? '<p class="bl-note">Tick a line to pay that plan separately. It stays listed here but leaves the total, and gets its own monthly cost. Untick to bring it back.</p>' : ''}
-        ${d.subs.map((x, i) => `<div class="bl${x.bk ? ' has-sep' : ''}">
-          ${x.bk ? `<input type="checkbox" class="bl-sep" data-subsep="${i}"${x.sep ? ' checked' : ''} aria-label="Pay ${esc(x.name)} separately" title="Paid separately: this plan gets its own cost">` : ''}
-          <div class="bl-main${x.sep ? ' is-sep' : ''}"><input class="bl-name" data-subn="${i}" value="${esc(x.name)}" placeholder="What" maxlength="40" aria-label="Line ${i + 1} name">${x.bk ? `<small class="ap-meta">${esc(apMeta(x.bk))}${x.sep ? ' · paid separately' : ''}${x.paid ? ' · paid ✓' : ''}</small>` : ''}</div>
+        ${d.subs.map((x, i) => `<div class="bl">
+          <div class="bl-main${x.sep ? ' is-sep' : ''}"><input class="bl-name" data-subn="${i}" value="${esc(x.name)}" placeholder="What" maxlength="40" aria-label="Line ${i + 1} name">${x.meta || x.paid ? `<small class="ap-meta">${esc(x.meta || '')}${x.paid ? `${x.meta ? ' · ' : ''}paid ✓` : ''}</small>` : ''}</div>
           <span class="bl-amt"><span>${esc(sym(d.cur).trim())}</span><input class="num" data-suba="${i}" inputmode="decimal" value="${esc(x.amt)}" placeholder="0" aria-label="Line ${i + 1} amount"></span>
           <button type="button" class="bl-x" data-act="sub-del" data-i="${i}" aria-label="Remove line ${i + 1}" title="Remove this line">${ICON.x}</button>
         </div>`).join('')}
@@ -1094,9 +1088,9 @@
       for (const x of d.subs) {
         if (!x.name.trim() && !x.amt.trim()) continue;
         if (!hasNum(x.amt)) return fail('Please enter an amount for each line (0 is fine), or remove it.');
-        subs.push(Object.assign({ name: x.name.trim() || 'Item', amt: Math.round(num(x.amt) * 100) / 100 }, x.bk ? { bk: x.bk } : {}, x.sep ? { sep: true } : {}, x.paid ? { paid: true } : {}));
+        subs.push(Object.assign({ name: x.name.trim() || 'Item', amt: Math.round(num(x.amt) * 100) / 100 }, x.bk ? { bk: x.bk } : {}, x.meta ? { meta: x.meta } : {}, x.sep ? { sep: true } : {}, x.paid ? { paid: true } : {}));
       }
-      if (!subs.length && !d.bnpl) return fail('Please add at least one line, or untick Break it down.');
+      if (!subs.length && !d.bnpl && !d.ap) return fail('Please add at least one line, or untick Break it down.');
     }
     const amt = subs ? apSum(subs) : num(d.amt), left = Math.floor(num(d.left));
     if (!d.name.trim()) return fail('Please give this cost a name.');
@@ -1117,14 +1111,10 @@
     }
     if (d.optional) item.optional = true;
     if (subs) item.subs = subs;
-    // An Afterpay cost stays linked: a payment line taken out here counts as deleted, so an update doesn't bring it back.
-    if (d.bnpl) { const keep = new Set((subs || []).map(x => x.bk).filter(Boolean)); item.bnpl = Object.assign({}, d.bnpl, { skip: d.bnpl.snap.map(x => x.k).filter(k => !keep.has(k)) }); }
-    // plans whose "paid separately" tick changed here
-    const sepPlans = [];
-    if (d.bnpl && d.subs) for (const id of new Set(d.subs.filter(x => x.bk).map(x => +x.bk.split(':')[0]))) {
-      const pl = (S.bnpl || []).find(y => y.id === id), want = d.subs.some(x => x.bk && +x.bk.split(':')[0] === id && x.sep);
-      if (pl && want !== !!pl.sep) sepPlans.push([pl, want]);
-    }
+    // An Afterpay cost stays linked to its month (or order), so the next upload updates it.
+    if (d.ap) item.ap = d.ap;
+    if (d.bnpl) item.bnpl = d.bnpl;
+    if (d.bnplPlan) item.bnplPlan = d.bnplPlan;
     const cnt = Object.assign({}, d.count), mk = vm();
     if (d.countNow === !d.optional) delete cnt[mk]; else cnt[mk] = d.countNow;
     if (Object.keys(cnt).length) item.count = cnt;
@@ -1143,12 +1133,6 @@
     closeEditor();
     render();
     toast(split ? `Saved from ${monName(mk)} on` : i >= 0 ? 'Saved' : `Added ${item.name}`);
-    if (sepPlans.length) {
-      let first = null;
-      for (const [pl, on] of sepPlans) { const b = apSetSep(pl, on, true); if (!first) first = b; }
-      const on = sepPlans.filter(x => x[1]).map(x => x[0].store), off = sepPlans.filter(x => !x[1]).map(x => x[0].store);
-      toast([on.length ? `${on.join(', ')} paid separately (own cost added)` : '', off.length ? `${off.join(', ')} back in the total` : ''].filter(Boolean).join(' · '), { label: 'Undo', run: () => { const o = JSON.parse(first); S.items = o.items; S.bnpl = o.bnpl; save(); render(); } });
-    }
   }
 
   function removeItem(id = draft && draft.id) {
@@ -1230,7 +1214,7 @@
     const paid = (it.paid || []).filter(k => k >= ymd(new Date(t.getFullYear() - 1, t.getMonth(), 1))); // keep a year
     const open = occ.filter(k => !paid.includes(k));
     it.paid = open.length ? paid.concat(open[0]) : paid.filter(k => !occ.includes(k));
-    if (it.bnpl && it.subs) { const on = it.paid.includes(it.due); for (const x of it.subs) if (!x.sep) { if (on) x.paid = true; else delete x.paid; } }
+    if (isAp(it)) { const on = it.paid.includes(it.due); for (const x of it.subs) if (!x.sep) { if (on) x.paid = true; else delete x.paid; } }
     save();
     render();
     if (open.length) toast(`${it.name}: paid`, { label: 'Undo', run: () => { it.paid = it.paid.filter(k => k !== open[0]); save(); render(); } });
@@ -1365,102 +1349,17 @@
   }
 
   // ---------- Afterpay ----------
-  // S.bnpl: plans { id, store, total, n (payments), gap ('fortnight' | 'month'), first (ymd of payment 1), off (ymd: paid off early) }.
-  // Each payday can get one "Afterpay" cost (it.bnpl) holding the payments due from that payday up to the next one.
-  // it.bnpl = { from: payday, to: next payday, snap: the payments when it was made or last updated, skip: lines deleted by hand }.
-  // A change to the plans after that (new plan, deleted plan, paid off early) shows a banner until the cost is updated.
-  const AP_GAPS = [['fortnight', 'Every 2 weeks'], ['month', 'Every month']];
+  // Redone 13 Dec 2026 (the user: 'remove the current feature of upload … once uploaded, item with sub item will be created
+  // for that month I need to pay, and the following month, monthly payment apple pay will be separated'). One upload, from the
+  // file MUSE makes (Due date, Retailer, Afterpay order number, Payment '2 of 4', Amount, Type):
+  //  · Pay in 4 payments → one cost per month they're due in, "Afterpay · December", a line per payment (it.ap = { month }).
+  //  · Pay Monthly (e.g. Apple) → its own monthly cost counting down the payments left (it.ap = { order }).
+  // Uploading a newer file updates the same costs: new payments added, amounts fixed, nothing doubled, ticked lines stay ticked.
+  // The first upload replaces the costs the old Afterpay feature made (it.bnpl / it.bnplPlan) and its plans; a restore point first.
   const r2 = v => Math.round(v * 100) / 100;
-  // A plan from an uploaded payment list keeps each payment's own date and amount (dates, known); the others follow the plan.
-  const apDate = (pl, i) => pl.dates && pl.dates[i] ? parse(pl.dates[i]) : pl.gap === 'month' ? step(parse(pl.first), 'month', i) : addDays(parse(pl.first), 14 * i);
-  function apAmt(pl, i) { if (pl.known && pl.known[i] != null) return pl.known[i]; if (pl.each) return pl.each; const c = Math.round(pl.total * 100), base = Math.floor(c / pl.n); return (i === pl.n - 1 ? c - base * (pl.n - 1) : base) / 100; }
-  function apPays(pl) {
-    const out = [];
-    for (let i = 0; i < pl.n; i++) { const d = apDate(pl, i); if (pl.off && d > parse(pl.off)) break; out.push({ k: pl.id + ':' + i, d, i, amt: apAmt(pl, i), pl }); }
-    return out;
-  }
-  // A line's name is just the shop; which payment it is and its date show beside it (apMeta), not in the name.
-  const apName = x => x.pl.store.slice(0, 40);
-  function apMeta(k) {
-    const [id, i] = String(k || '').split(':').map(Number), pl = (S.bnpl || []).find(x => x.id === id);
-    if (!pl || !(i >= 0)) return '';
-    const d = apDate(pl, i);
-    return `${i + 1}/${pl.n}${i === pl.n - 1 ? ' last' : ''} · ${d.getDate()} ${MON[d.getMonth()]}`;
-  }
-  const apMetaHtml = k => { const m = apMeta(k); return m ? ` <small class="ap-meta">${esc(m)}</small>` : ''; };
-  // Names saved before 27 Nov had the date and payment in them ('19 Dec · Temu 3 of 4'): give every Afterpay line the plain shop name.
-  function apTidyNames() {
-    let ch = false;
-    const nm = k => { const [id, i] = String(k).split(':').map(Number), pl = (S.bnpl || []).find(x => x.id === id); return pl ? apName({ pl, i }) : null; };
-    for (const it of S.items) if (it.bnpl) for (const x of [...(it.subs || []).filter(y => y.bk).map(y => [y, y.bk]), ...it.bnpl.snap.map(y => [y, y.k])]) { const n = nm(x[1]); if (n && x[0].name !== n) { x[0].name = n; ch = true; } }
-    if (ch) save();
-  }
-  const apNext = P => paydays(addDays(P, 1), addDays(P, 400))[0] || null;
-  const apItem = P => S.items.find(it => it.bnpl && it.bnpl.from === ymd(P));
-  // Payments already in another payday's Afterpay cost: a payment due on a payday stays with the cost that took it first.
-  function apTaken(exceptId) { const s = new Set(); for (const it of S.items) if (it.bnpl && it.id !== exceptId) for (const x of it.bnpl.snap) s.add(x.k); return s; }
-  // Payments from payday P up to and including the next payday N (so the payday-morning payment is covered).
-  function apLines(P, N, exceptId) {
-    const taken = apTaken(exceptId), out = [];
-    for (const pl of S.bnpl || []) for (const x of apPays(pl)) if (x.d >= P && x.d <= N && !taken.has(x.k)) out.push(x);
-    return out.sort((a, b) => (a.d - b.d) || a.pl.store.localeCompare(b.pl.store)).map(x => Object.assign({ k: x.k, name: apName(x), amt: x.amt }, x.pl.sep ? { sep: true } : {}));
-  }
-  const apSnap = cur => cur.map(({ k, name, amt }) => ({ k, name, amt }));
-  // Lines keep their Paid tick through an update; a line of a plan paid separately stays listed but isn't in the total.
-  function apBuild(cur, skip, old) {
-    const paid = new Set((old || []).filter(x => x.paid).map(x => x.bk));
-    const subs = cur.filter(x => !skip.includes(x.k)).map(x => Object.assign({ name: x.name, amt: x.amt, bk: x.k }, x.sep ? { sep: true } : {}, paid.has(x.k) ? { paid: true } : {}));
-    return { subs, amt: apSum(subs) };
-  }
-  function apDiff(it) {
-    const cur = apLines(parse(it.bnpl.from), parse(it.bnpl.to), it.id);
-    const was = new Map(it.bnpl.snap.map(x => [x.k, x])), now = new Map(cur.map(x => [x.k, x]));
-    const added = cur.filter(x => !was.has(x.k)), gone = it.bnpl.snap.filter(x => !now.has(x.k));
-    const changed = cur.filter(x => was.has(x.k) && Math.abs(was.get(x.k).amt - x.amt) > 0.004).map(x => ({ k: x.k, name: x.name, amt: x.amt, was: was.get(x.k).amt }));
-    return { cur, added, gone, changed, any: added.length + gone.length + changed.length > 0 };
-  }
-  // Afterpay costs whose plans changed since they were made, newest payday first (only ones not finished yet).
-  const apChanged = () => S.items.filter(it => it.bnpl && parse(it.bnpl.to) >= today() && apDiff(it).any).sort((a, b) => a.bnpl.from < b.bnpl.from ? 1 : -1);
-
-  // A long plan paid on its own (e.g. Afterpay Monthly for a phone): its payments leave the payday Afterpay cost
-  // and it gets its own cost that repeats with the plan and counts down the payments left.
-  function apSetSep(pl, on, quiet) {
-    const before = JSON.stringify({ items: S.items, bnpl: S.bnpl }), mine = k => String(k).startsWith(pl.id + ':');
-    if (on) {
-      pl.sep = true;
-      const t = today(), rest = apPays(pl).filter(x => x.d >= t);
-      if (rest.length && !S.items.some(it => it.bnplPlan === pl.id)) S.items.push({ id: S.nextId++, list: 'home', name: `${pl.store} (Afterpay)`.slice(0, 60), amt: rest[0].amt, cur: S.profile.home,
-        rep: pl.gap === 'month' ? 'month' : 'fortnight', due: ymd(rest[0].d), left: rest.length, paid: [], created: ymd(t), bnplPlan: pl.id });
-    } else {
-      delete pl.sep;
-      S.items = S.items.filter(it => it.bnplPlan !== pl.id);
-    }
-    // its lines stay in the Afterpay costs, marked (not in the total) — untick and they count again
-    for (const it of S.items) if (it.bnpl) { for (const x of it.subs || []) if (x.bk && mine(x.bk)) { if (on) x.sep = true; else delete x.sep; } it.amt = apSum(it.subs || []); apSyncPaid(it); }
-    save(); render();
-    if (!quiet) toast(on ? `${pl.store} is paid separately: its own cost` : `${pl.store} is back in the Afterpay cost`, { label: 'Undo', run: () => { const o = JSON.parse(before); S.items = o.items; S.bnpl = o.bnpl; save(); render(); } });
-    return before;
-  }
-  function apAdd(from) {
-    const P = parse(from), N = apNext(P);
-    if (!N || apItem(P)) return;
-    const cur = apLines(P, N), b = apBuild(cur, []);
-    const it = { id: S.nextId++, list: 'home', name: 'Afterpay', amt: b.amt, cur: S.profile.home, rep: 'once', due: from, left: 0, paid: [], created: from, subs: b.subs, bnpl: { from, to: ymd(N), snap: apSnap(cur), skip: [] } };
-    S.items.push(it);
-    openSubs.add(it.id);
-    save(); render();
-    toast(`Added Afterpay to ${monName(monthKey(P))} · ${money(it.amt, it.cur)}`, { label: 'Undo', run: () => { S.items = S.items.filter(x => x !== it); save(); render(); } });
-  }
-  function apUpdate(it) {
-    const d = apDiff(it), before = JSON.stringify({ subs: it.subs, amt: it.amt, bnpl: it.bnpl });
-    const skip = (it.bnpl.skip || []).filter(k => d.cur.some(x => x.k === k)), b = apBuild(d.cur, skip, it.subs);
-    it.subs = b.subs; it.amt = b.amt;
-    it.bnpl = Object.assign({}, it.bnpl, { snap: apSnap(d.cur), skip });
-    save(); closeDlg(); render();
-    toast(`Afterpay updated · ${money(it.amt, it.cur)}`, { label: 'Undo', run: () => { Object.assign(it, JSON.parse(before)); save(); render(); } });
-  }
   const apSum = subs => r2(subs.reduce((a, x) => a + (x.sep ? 0 : x.amt), 0));
-  // The cost counts as paid when every line in its total is ticked paid (and stops when one is unticked).
+  const isAp = it => !!(it && (it.ap || it.bnpl) && it.subs);
+  // The cost counts as paid when every line is ticked paid (and stops when one is unticked).
   function apSyncPaid(it) {
     const due = it.subs ? it.subs.filter(x => !x.sep) : [], all = due.length > 0 && due.every(x => x.paid), k = it.due;
     it.paid = (it.paid || []).filter(x => x !== k).concat(all ? [k] : []);
@@ -1472,230 +1371,24 @@
     apSyncPaid(it);
     save(); render();
   }
-  function apLineDel(it, k) {
-    const i = (it.subs || []).findIndex(x => x.bk === k);
-    if (i < 0) return;
-    const was = { subs: it.subs.slice(), amt: it.amt, skip: (it.bnpl.skip || []).slice() }, name = it.subs[i].name;
-    it.subs.splice(i, 1); it.amt = apSum(it.subs); it.bnpl.skip = was.skip.concat(k);
-    save(); render();
-    toast(`Deleted ${name}`, { label: 'Undo', run: () => { it.subs = was.subs; it.amt = was.amt; it.bnpl.skip = was.skip; save(); render(); } });
-  }
-  function apLineBack(it, k) {
-    const x = it.bnpl.snap.find(y => y.k === k);
-    if (!x) return;
-    const order = it.bnpl.snap.map(y => y.k), at = s => { const i = order.indexOf(s.bk); return i < 0 ? 999 : i; };
-    it.bnpl.skip = (it.bnpl.skip || []).filter(y => y !== k);
-    const pl = (S.bnpl || []).find(y => y.id === +String(k).split(':')[0]);
-    it.subs = (it.subs || []).concat(Object.assign({ name: x.name, amt: x.amt, bk: k }, pl && pl.sep ? { sep: true } : {})).sort((a, b) => at(a) - at(b));
-    it.amt = apSum(it.subs);
-    save(); render();
-  }
-  // The open breakdown of an Afterpay cost: a round tick marks a line paid (it stays, untick to undo),
-  // × deletes a line (crossed out, Undo), a plan paid separately stays listed as "own cost", not in the total.
+  // The open breakdown: a round tick marks a payment paid (it stays listed, tap again to untick).
   function apSubsHtml(it) {
     const live = (it.subs || []).map(x => {
-      const tick = x.sep ? '<span class="ap-tk none" aria-hidden="true"></span>'
-        : `<button type="button" class="ap-tk${x.paid ? ' on' : ''}" data-act="ap-line-paid" data-id="${it.id}" data-k="${esc(x.bk || '')}" aria-pressed="${!!x.paid}" aria-label="${esc(x.name)} ${x.paid ? 'paid. Tap to undo.' : ': mark paid'}" title="${x.paid ? 'Paid — tap to untick' : 'Mark this payment paid'}">${ICON.check}</button>`;
-      return `<div class="subl ap-l${x.paid ? ' is-paid' : ''}${x.sep ? ' is-sep' : ''}">${x.bk ? tick : '<span class="ap-tk none" aria-hidden="true"></span>'}<span>${esc(x.name)}${apMetaHtml(x.bk)}${x.sep ? ' <span class="tag-opt">own cost</span>' : ''}</span><span>${money(x.amt, it.cur)}</span>${x.bk ? `<button type="button" class="ap-x" data-act="ap-line-del" data-id="${it.id}" data-k="${esc(x.bk)}" aria-label="Delete ${esc(x.name)}" title="Delete this line">${ICON.x}</button>` : '<span class="ap-x" aria-hidden="true"></span>'}</div>`;
+      const tick = x.bk && !x.sep ? `<button type="button" class="ap-tk${x.paid ? ' on' : ''}" data-act="ap-line-paid" data-id="${it.id}" data-k="${esc(x.bk)}" aria-pressed="${!!x.paid}" aria-label="${esc(x.name)} ${x.paid ? 'paid. Tap to undo.' : ': mark paid'}" title="${x.paid ? 'Paid — tap to untick' : 'Mark this payment paid'}">${ICON.check}</button>` : '<span class="ap-tk none" aria-hidden="true"></span>';
+      return `<div class="subl ap-l${x.paid ? ' is-paid' : ''}">${tick}<span>${esc(x.name)}${x.meta ? ` <small class="ap-meta">${esc(x.meta)}</small>` : ''}</span><span>${money(x.amt, it.cur)}</span></div>`;
     }).join('');
-    const gone = (it.bnpl.skip || []).map(k => it.bnpl.snap.find(y => y.k === k)).filter(Boolean).map(x => `<div class="subl ap-l gone"><span class="ap-tk none" aria-hidden="true"></span><span>${esc(x.name)}${apMetaHtml(x.k)}</span><span>${money(x.amt, it.cur)}</span><button type="button" class="ap-undo" data-act="ap-line-back" data-id="${it.id}" data-k="${esc(x.k)}" title="Put this line back">Undo</button></div>`).join('');
     const paid = r2((it.subs || []).filter(x => x.paid && !x.sep).reduce((a, x) => a + x.amt, 0));
-    return `<div class="subs">${live}${gone}<div class="subl t ap-l"><span class="ap-tk none" aria-hidden="true"></span><span>Total${paid > 0 ? `<small class="ap-meta"> · ${money(paid, it.cur)} paid · ${money(r2(it.amt - paid), it.cur)} to go</small>` : ''}</span><span>${money(it.amt, it.cur)}</span><span class="ap-x" aria-hidden="true"></span></div></div>`;
-  }
-  // Banner at the top of the Budget screen when the plans changed after an Afterpay cost was made.
-  function apBellHtml() {
-    const ch = apChanged();
-    if (!ch.length) return '';
-    const it = ch[0], m = monName(monthKey(parse(it.bnpl.from)));
-    return `<div class="ap-bell" role="status"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Afterpay changed since you added ${esc(m)}'s cost${ch.length > 1 ? ` (+${ch.length - 1} more)` : ''}</span><button type="button" class="link" data-act="ap-review" data-id="${it.id}" title="See what changed and update the cost">Review</button></div>`;
-  }
-  const apUpBtn = cls => `<label class="${cls}" title="Upload a CSV of Afterpay purchases: Store, Total, First payment, Payments, Every. Plans already saved are skipped."><input type="file" class="ap-csv-in" accept=".csv,text/csv,text/plain" hidden>Upload CSV</label>`;
-  // Every pay period after this one until the last Afterpay payment: what each takes, and when it's all finished.
-  function apAheadHtml(N) {
-    const p = S.profile, all = (S.bnpl || []).flatMap(pl => apPays(pl)).filter(x => x.d > N);
-    if (!all.length) return '';
-    const dd = d => `${d.getDate()} ${MON[d.getMonth()]}`, last = all.reduce((a, x) => x.d > a ? x.d : a, all[0].d), rows = [];
-    for (let A = N, g = 0; A < last && g < 36; g++) {
-      const B = apNext(A);
-      if (!B) break;
-      const xs = all.filter(x => x.d > A && x.d <= B).sort((a, b) => a.d - b.d);
-      if (xs.length) rows.push(`<div class="ap-ah"><span class="ap-ah-p">${dd(A)} → ${dd(B)}</span><b class="num">${money(r2(xs.reduce((a, x) => a + x.amt, 0)), p.home)}</b><small>${xs.map(x => `${esc(x.pl.store.slice(0, 16))} ${x.i + 1}/${x.pl.n}${x.i === x.pl.n - 1 ? ' (last)' : ''}${x.pl.sep ? ' · own cost' : ''}`).join(' · ')}</small></div>`);
-      A = B;
-    }
-    return `<div class="ap-ahead"><div class="ap-foot"><span>Still owed after ${dd(N)}</span><b>${money(r2(all.reduce((a, x) => a + x.amt, 0)), p.home)} · ${all.length} payment${all.length === 1 ? '' : 's'}</b></div>
-      <div class="ap-fin">All Afterpay finished ${esc(shortDate(last))} ${last.getFullYear()}</div>
-      ${rows.length ? `<button type="button" class="ap-ah-tg" data-act="ap-ahead" aria-expanded="${apAheadOn}" title="${apAheadOn ? 'Hide' : 'Show'} each pay period until the last payment"><span>Coming up · ${rows.length} pay period${rows.length === 1 ? '' : 's'}</span>${ICON.chev}</button>` : ''}${apAheadOn ? rows.join('') : ''}</div>`;
-  }
-  // Card on the Local list: what Afterpay takes from each payday in the month shown.
-  // Once a payday's Afterpay cost is added and up to date the card folds to one line (tap to open).
-  function apCardHtml() {
-    apTidyNames();
-    const p = S.profile, plans = S.bnpl || [];
-    if (!plans.length) return '';
-    if (false) return `<div class="ap-card ap-empty"><span class="ap-t"><b>Afterpay</b><small>Add your plans to see what to set aside each payday.</small></span><span class="ap-two"><button type="button" class="btn-ghost ap-sm" data-act="ap-plans" title="Add your Afterpay plans one by one">Add a plan</button>${apUpBtn('btn-ghost ap-sm ap-up')}</span></div>`;
-    return paydays(vmFrom(), vmTo()).map(P => {
-      const N = apNext(P);
-      if (!N) return '';
-      const it = apItem(P), mon = monName(monthKey(P)), dd = d => `${d.getDate()} ${MON[d.getMonth()]}`;
-      const after = plans.flatMap(pl => apPays(pl).filter(x => x.d > N));
-      const owed = after.length ? apAheadHtml(N) : '';
-      const head = (amt, sub) => `<div class="ap-head"><span class="ap-t"><small>Payday ${dd(P)} · next pay ${dd(N)}</small><b>Afterpay until next pay</b><small>${sub}</small></span><span class="ap-amt">${money(amt, p.home)}</span></div>`;
-      const plansBtn = `${apUpBtn('link ap-up-l')}<button type="button" class="link ap-plans" data-act="ap-plans" title="Add, change or delete your Afterpay plans">Plans (${plans.length})</button>`;
-      if (it) {
-        const ch = apDiff(it).any;
-        if (!ch) return ''; // added and up to date: the cost itself has the breakdown; the + button has the rest
-        return `<div class="ap-card"><div class="ap-links">${plansBtn}</div>${head(it.amt, `In ${esc(mon)} costs as “${esc(it.name)}”`)}
-          ${ch ? `<div class="ap-warn"><span>Your plans changed since you added it.</span><button type="button" class="link" data-act="ap-review" data-id="${it.id}" title="See what changed and update the cost">Review</button></div>` : `<div class="ap-ok">${ICON.check}<span>Added to ${esc(mon)} costs · up to date</span></div>`}
-          ${owed}</div>`;
-      }
-      const cur = apLines(P, N), tot = r2(cur.reduce((a, x) => a + x.amt, 0));
-      const lines = cur.length ? `<div class="ap-lines">${cur.map(x => `<div class="subl"><span>${esc(x.name)}${apMetaHtml(x.k)}</span><span>${money(x.amt, p.home)}</span></div>`).join('')}</div>` : '';
-      return `<div class="ap-card"><div class="ap-links">${plansBtn}</div>${head(tot, cur.length ? `${cur.length} payment${cur.length === 1 ? '' : 's'} to set aside` : 'Nothing due before your next pay')}${lines}
-        ${cur.length ? `<button type="button" class="btn ap-btn" data-act="ap-add" data-from="${ymd(P)}" title="Make one cost, Afterpay, in ${esc(mon)} with these payments as its lines">${ICON.plus}Add to ${esc(mon)} costs</button>` : ''}
-        ${owed}</div>`;
-    }).join('');
+    return `<div class="subs">${live}<div class="subl t ap-l"><span class="ap-tk none" aria-hidden="true"></span><span>Total${paid > 0 ? `<small class="ap-meta"> · ${money(paid, it.cur)} paid · ${money(r2(it.amt - paid), it.cur)} to go</small>` : ''}</span><span>${money(it.amt, it.cur)}</span></div></div>`;
   }
 
-  function apScheduleHtml() {
-    const p = S.profile, t = today(), all = (S.bnpl || []).flatMap(pl => apPays(pl)).filter(x => x.d >= t);
-    if (!all.length) return '';
-    const dd = d => `${d.getDate()} ${MON[d.getMonth()]}`, last = all.reduce((a, x) => x.d > a ? x.d : a, all[0].d), rows = [];
-    let A = paydays(addDays(t, -400), t).pop() || t;
-    for (let g = 0; A < last && g < 40; g++) {
-      const B = apNext(A);
-      if (!B) break;
-      const xs = all.filter(x => x.d > A && x.d <= B || (g === 0 && x.d.getTime() === A.getTime())).sort((a, b) => a.d - b.d);
-      if (xs.length) rows.push(`<div class="ap-ah"><span class="ap-ah-p">${dd(A)} → ${dd(B)}</span><b class="num">${money(r2(xs.reduce((a, x) => a + x.amt, 0)), p.home)}</b><small>${xs.map(x => `${esc(x.pl.store.slice(0, 16))} ${x.i + 1}/${x.pl.n}${x.i === x.pl.n - 1 ? ' (last)' : ''}${x.pl.sep ? ' · own cost' : ''}`).join(' · ')}</small></div>`);
-      A = B;
-    }
-    return `<div class="ap-sum"><div><small>Still to pay</small><b class="num">${money(r2(all.reduce((a, x) => a + x.amt, 0)), p.home)}</b><small>${all.length} payment${all.length === 1 ? '' : 's'}</small></div><div><small>All finished</small><b>${dd(last)} ${last.getFullYear()}</b><small>${esc(DOW_LONG[last.getDay()])}</small></div></div>
-      <button type="button" class="ap-ah-tg" data-act="ap-ahead" aria-expanded="${apAheadOn}" title="${apAheadOn ? 'Hide' : 'Show'} what each pay needs until the last payment"><span>Each pay until the last payment</span>${ICON.chev}</button>${apAheadOn ? `<div class="ap-ahead">${rows.join('')}</div>` : ''}`;
-  }
-  // ----- the + button: add a cost, upload an Afterpay CSV, open Afterpay -----
-  function fabHtml() {
-    const listName = tab === 'other' && !single() ? CUR[S.profile.other].country : single() ? 'Costs' : 'Local';
-    return `<div class="overlay fab-ov" data-act="scrim"><div class="fab-menu" role="menu" aria-label="Add">
-      <button type="button" role="menuitem" class="fab-i" data-act="fab-add" title="Add a cost to ${esc(listName)}"><span class="fab-ic">${ICON.plus}</span><span><b>Add a cost</b><small>${esc(listName)}</small></span></button>
-      <label role="menuitem" class="fab-i" title="Upload a CSV of Afterpay payments or purchases"><input type="file" class="ap-csv-in" accept=".csv,text/csv,text/plain" hidden><span class="fab-ic">${ICON.up}</span><span><b>Upload Afterpay CSV</b><small>Adds or updates your plans</small></span></label>
-      <button type="button" role="menuitem" class="fab-i" data-act="fab-ap" title="Your Afterpay plans and what each pay needs"><span class="fab-ic">${ICON.cal}</span><span><b>Afterpay</b><small>${(S.bnpl || []).length ? `${S.bnpl.length} plan${S.bnpl.length === 1 ? '' : 's'} · schedule` : 'Add your plans'}</small></span></button>
-    </div></div>`;
-  }
-  // ----- Afterpay dialogs: plans list + add/edit form, and "what changed" -----
-  function apOpenPlans(form) { dlg = { kind: 'ap-plans', form: form || null, sure: null }; renderDlg(); }
-  function apNewForm(pl) {
-    return pl ? { id: pl.id, store: pl.store, total: String(pl.total), first: pl.first, n: String(pl.n), gap: pl.gap, off: !!pl.off, sep: !!pl.sep }
-      : { id: null, store: '', total: '', first: ymd(today()), n: '4', gap: 'fortnight', off: false };
-  }
-  function apReadForm() {
-    const f = dlg && dlg.form, v = id => { const el = document.getElementById(id); return el ? el.value : null; };
-    if (!f) return;
-    const s = v('ap-store'), t = v('ap-total'), d = v('ap-first'), n = v('ap-n'), o = document.getElementById('ap-off');
-    if (s != null) f.store = s; if (t != null) f.total = t; if (d != null) f.first = d; if (n != null) f.n = n.replace(/[^0-9]/g, '');
-    if (o) f.off = o.checked;
-    const sp = document.getElementById('ap-sep'); if (sp) f.sep = sp.checked;
-  }
-  function apPreview(f) {
-    const n = Math.floor(num(f.n)), tot = num(f.total);
-    if (!(n >= 1) || !(tot > 0) || !f.first) return '';
-    const pl = { id: 0, store: '', total: tot, n, gap: f.gap, first: f.first }, last = apDate(pl, n - 1), a = apAmt(pl, 0), z = apAmt(pl, n - 1);
-    return `${n} × ${money(a, S.profile.home)}${Math.abs(z - a) > 0.004 ? ` (last ${money(z, S.profile.home)})` : ''} · last payment ${shortDate(last)}`;
-  }
-  function apPlansHtml() {
-    const p = S.profile, f = dlg.form, t = today();
-    const rows = (S.bnpl || []).map(pl => {
-      const pays = apPays(pl), next = pays.find(x => x.d >= t), sure = dlg.sure === pl.id;
-      const end = pays.length ? pays[pays.length - 1].d : parse(pl.first), done = pays.filter(x => x.d < t).length, toGo = r2(pays.filter(x => x.d >= t).reduce((a, x) => a + x.amt, 0));
-      const sub = pl.off ? `Paid off ${shortDate(parse(pl.off))}` : next ? `Payment ${next.i + 1} of ${pl.n} next: ${shortDate(next.d)} · ${money(next.amt, p.home)}` : `Finished ${shortDate(end)}`;
-      const fin = pl.off || !next ? '' : `<small>${done} paid · ${money(toGo, p.home)} to go · finishes ${esc(shortDate(end))} ${end.getFullYear()}</small>`;
-      return `<div class="ap-plan${next || pl.off ? '' : ' ap-done'}"><span class="ap-t"><b>${esc(pl.store)}${pl.sep ? ' <span class="tag-opt">Paid separately</span>' : ''}</b><small>${money(pl.total, p.home)} · ${pl.n} payments ${pl.gap === 'month' ? 'monthly' : 'every 2 weeks'}${pl.order ? ` · order ${esc(pl.order)}` : ''}</small><small class="ap-nx">${esc(sub)}</small>${fin}</span>
-        <button type="button" class="x-btn" data-act="ap-edit" data-id="${pl.id}" aria-label="Change ${esc(pl.store)}" title="Change this plan">${ICON.pen}</button>
-        <button type="button" class="${sure ? 'btn-danger' : 'btn-ghost'} ap-sm" data-act="ap-del" data-id="${pl.id}" title="${sure ? 'Tap again to delete this plan' : 'Delete this plan'}">${sure ? 'Tap again' : 'Delete'}</button></div>`;
-    }).join('');
-    const form = f ? `<div class="ap-form">
-        <h3>${f.id ? 'Change plan' : 'New plan'}</h3>
-        <label class="fld"><span>Store</span><input class="inp" id="ap-store" value="${esc(f.store)}" placeholder="e.g. Kmart" maxlength="40"></label>
-        <label class="fld"><span>Total price</span><span class="prefix"><span>${esc(sym(p.home).trim())}</span><input class="num" id="ap-total" inputmode="decimal" value="${esc(f.total)}" placeholder="0.00"></span></label>
-        <label class="fld"><span>First payment (the day you bought it)</span><input class="inp" type="date" id="ap-first" value="${esc(f.first)}"></label>
-        <label class="inline"><span>Payments</span><input class="inp" id="ap-n" inputmode="numeric" value="${esc(f.n)}" aria-label="Number of payments" title="Afterpay is usually 4"></label>
-        <div class="chips">${AP_GAPS.map(([k, l]) => `<button type="button" class="chip" data-act="ap-gap" data-gap="${k}" aria-pressed="${f.gap === k}" title="Payments ${l.toLowerCase()}">${l}</button>`).join('')}</div>
-        <small class="ap-prev" id="ap-prev">${esc(apPreview(f))}</small>
-        <label class="chk chk-box"><input type="checkbox" id="ap-sep"${f.sep ? ' checked' : ''}><span>Paid separately<small>For a long plan you pay on its own (like Afterpay Monthly). It gets its own cost and stays out of the payday Afterpay cost.</small></span></label>
-        ${f.id ? `<label class="chk chk-box"><input type="checkbox" id="ap-off"${f.off ? ' checked' : ''}><span>I paid it off early<small>Payments after today are taken off.</small></span></label>` : ''}
-        <p class="err" id="ap-err" hidden></p>
-        <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="ap-form-x">Cancel</button><button type="button" class="btn" data-act="ap-save">${f.id ? 'Save' : 'Add plan'}</button></div>
-      </div>` : `<div class="ap-addrow"><button type="button" class="add-btn" data-act="ap-new" style="margin:0" title="Add an Afterpay purchase">${ICON.plus}Add a plan</button>
-        <label class="add-btn ap-up" style="margin:0" title="Upload a CSV file with columns Store, Total, First payment, Payments, Every. Plans already saved are skipped."><input type="file" id="ap-csv" accept=".csv,text/csv,text/plain" hidden>Upload CSV</label></div>
-        <small class="sub">CSV columns: Store, Total, First payment, Payments (4), Every (2 weeks or month).</small>`;
-    return `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
-      <div class="dlg-head"><h2 id="dlg-t">Afterpay</h2><button type="button" class="x-btn" data-act="cancel" aria-label="Close" title="Close">${ICON.x}</button></div>
-      ${f ? '' : apScheduleHtml()}
-      ${rows ? '<h3 class="ap-h3">Plans</h3>' : ''}
-      ${rows ? `<div class="ap-plist">${rows}</div>` : '<p class="sub">No plans yet. Add each Afterpay purchase once — PisoWise works out every payment.</p>'}
-      ${form}
-    </div></div>`;
-  }
-  function apSavePlan() {
-    apReadForm();
-    const f = dlg.form, err = document.getElementById('ap-err'), fail = m => { err.textContent = m; err.hidden = false; };
-    const n = Math.floor(num(f.n)), total = r2(num(f.total));
-    if (!f.store.trim()) return fail('Please enter the store.');
-    if (!(total > 0)) return fail('Please enter the total price.');
-    if (!f.first) return fail('Please pick the first payment date.');
-    if (!(n >= 1 && n <= 48)) return fail('Please enter 1 to 48 payments.');
-    if (!S.bnpl) S.bnpl = [];
-    const old = f.id ? S.bnpl.find(x => x.id === f.id) : null;
-    const pl = { id: f.id || S.nextId++, store: f.store.trim(), total, n, gap: f.gap, first: f.first };
-    if (old && old.order) pl.order = old.order;
-    if (old && old.known && old.n === n && old.gap === f.gap && old.first === f.first && Math.abs(old.total - total) < 0.005) { pl.known = old.known; pl.dates = old.dates; pl.each = old.each; }
-    if (f.off) pl.off = old && old.off ? old.off : ymd(today());
-    if (old && old.sep) pl.sep = true;
-    if (old) S.bnpl[S.bnpl.indexOf(old)] = pl; else S.bnpl.push(pl);
-    save(); render();
-    dlg.form = null; renderDlg();
-    toast(old ? `Saved ${pl.store}` : `Added ${pl.store}`);
-    if (!!f.sep !== !!pl.sep) { apSetSep(pl, !!f.sep); renderDlg(); }
-  }
-  function apDelPlan(id) {
-    if (dlg.sure !== id) { dlg.sure = id; renderDlg(); return; }
-    const i = S.bnpl.findIndex(x => x.id === id);
-    if (i < 0) return;
-    addPoint('Before deleting Afterpay ' + S.bnpl[i].store);
-    const [gone] = S.bnpl.splice(i, 1);
-    dlg.sure = null;
-    if (dlg.form && dlg.form.id === id) dlg.form = null;
-    save(); render(); renderDlg();
-    toast(`Deleted ${gone.store}`, { label: 'Undo', run: () => { S.bnpl.splice(i, 0, gone); save(); render(); if (dlg && dlg.kind === 'ap-plans') renderDlg(); } });
-  }
-  function apDiffHtml() {
-    const p = S.profile, it = S.items.find(x => x.id === dlg.id);
-    if (!it || !it.bnpl) return '';
-    const d = apDiff(it), skip = (it.bnpl.skip || []).filter(k => d.cur.some(x => x.k === k)), nw = apBuild(d.cur, skip).amt;
-    const touched = new Set([...d.added, ...d.changed].map(x => x.k)), same = d.cur.filter(x => !touched.has(x.k));
-    const row = (cls, sign, text, amt) => `<div class="ap-d ${cls}"><b aria-hidden="true">${sign}</b><span>${text}</span><b class="num">${amt}</b></div>`;
-    const rows = d.added.map(x => row('add', '+', `<b>New:</b> ${esc(x.name)}${apMetaHtml(x.k)}`, money(x.amt, p.home)))
-      + d.gone.map(x => row('rm', '−', `<b>Gone:</b> ${esc(x.name)}${apMetaHtml(x.k)}`, `<s>${money(x.amt, p.home)}</s>`))
-      + d.changed.map(x => row('chg', '~', `<b>Changed:</b> ${esc(x.name)}${apMetaHtml(x.k)}`, `${money(x.was, p.home)} → ${money(x.amt, p.home)}`))
-      + (same.length ? row('', '', `${same.length} line${same.length === 1 ? '' : 's'} unchanged`, money(r2(same.reduce((a, x) => a + x.amt, 0)), p.home)) : '');
-    return `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
-      <div class="dlg-head"><h2 id="dlg-t">Update ${esc(monName(monthKey(parse(it.bnpl.from))))}'s Afterpay?</h2></div>
-      <p class="sub">Your Afterpay plans changed after you added this cost.${skip.length ? ` Lines you deleted stay deleted.` : ''}</p>
-      <div class="ap-diff">${rows}</div>
-      <div class="ap-tot"><span>Cost total</span><span class="num">${Math.abs(nw - it.amt) > 0.004 ? `<s>${money(it.amt, p.home)}</s> ` : ''}<b>${money(nw, p.home)}</b></span></div>
-      <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="cancel" title="Keep the banner until you update it">Not now</button><button type="button" class="btn" data-act="ap-apply" title="Rewrite the cost's lines from your plans">Update cost</button></div>
-    </div></div>`;
-  }
-
-  // ----- Afterpay plans from a CSV file (e.g. made by Gemini from Afterpay's emails) -----
-  // Columns, any order, header names matched loosely: Store, Total, First payment (date), Payments (default 4), Every (2 weeks / month).
-  // A row matching a plan already saved (same store, total and first date) is skipped, so the same file can be uploaded again.
+  // ----- reading the file -----
   function csvRows(text) {
-    const rows = [];
-    let row = [], cell = '', q = false;
+    const rows = []; let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
-      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
-      else if (ch === '"') q = true;
-      else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cell); cell = ''; }
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
       else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
       else cell += ch;
     }
@@ -1703,7 +1396,7 @@
     return rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c));
   }
   function csvDate(v) {
-    v = String(v || '').trim().replace(/^(?:[~≈*]|approx\.?|about|est\.?)\s*/i, ''); // '~Sun, 20 Dec 2026' = an approximate date
+    v = String(v || '').trim().replace(/^(?:[~≈*]|approx\.?|about|est\.?)\s*/i, '');
     let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (m) return ymd(new Date(+m[1], m[2] - 1, +m[3]));
     m = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/); // day/month/year (Australian order)
@@ -1714,84 +1407,114 @@
     if (m) { const mi = MON.findIndex(x => m[1].toLowerCase().startsWith(x.toLowerCase())); if (mi >= 0) return ymd(new Date(+m[3], mi, +m[2])); }
     return null;
   }
-  // Two kinds of file:
-  //  · one row per purchase: Store, Total, First payment, Payments, Every
-  //  · one row per payment (as Gemini makes from Afterpay's emails): Due Date, Merchant, Plan, Order #, Instalment ("2 of 4"), Amount
-  //    Rows of the same order make one plan; the payments in the file keep their own dates and amounts, the rest are
-  //    worked out (same amount, every 2 weeks for Pay in 4, monthly for Pay Monthly), so the plan runs to its last payment.
-  function apImportCsv(text) {
-    const rows = csvRows(text.replace(/^﻿/, ''));
-    if (rows.length < 2) return { error: 'That file has no rows under the header.' };
+  // → { months: [{ month, lines }], monthly: [{ order, store, pays }], count } or { error }
+  function apRead(text) {
+    const rows = csvRows(String(text || '').replace(/^﻿/, ''));
+    if (rows.length < 2) return { error: 'That file has no payments under the header.' };
     const h = rows[0].map(x => x.toLowerCase().replace(/\s+/g, ' ').trim());
     const find = (...names) => { for (const n of names) { const i = h.indexOf(n); if (i >= 0) return i; } for (const n of names) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return i; } return -1; };
-    const ofN = v => { const m = String(v || '').match(/(\d+)\s*(?:of|\/)\s*(\d+)/i); return m ? { k: +m[1], n: +m[2] } : null; };
-    const isTotalRow = r => r.some(c => /^(grand )?total$/i.test(c));
-    if (!S.bnpl) S.bnpl = [];
-    let added = 0, same = 0, updated = 0, bad = 0, fixed = 0;
-    const cI = find('instalment', 'installment', 'payment number', 'payment no');
-    if (cI >= 0 && rows.slice(1).some(r => ofN(r[cI]))) {
-      const cM = find('merchant', 'store', 'shop', 'retailer'), cO = find('order #', 'order number', 'order id', 'order no', 'order');
-      const cA = find('amount', 'instalment amount', 'payment amount'), cD = find('due date', 'date', 'due'), cP = find('plan', 'type');
-      if (cM < 0 || cA < 0 || cD < 0) return { error: 'The file needs Merchant, Instalment, Amount and Due Date columns.' };
-      const groups = new Map();
-      for (const r of rows.slice(1)) {
-        if (isTotalRow(r)) continue;
-        const kn = ofN(r[cI]), store = (r[cM] || '').slice(0, 40), d = csvDate(r[cD]) || h.map((x, i) => /date|due/.test(x) ? csvDate(r[i]) : null).find(Boolean), amt = r2(num(r[cA])), order = cO >= 0 ? String(r[cO] || '').replace(/[^0-9A-Za-z-]/g, '') : '';
-        if (!kn || !store || !d || !(amt > 0) || kn.k < 1 || kn.k > kn.n || kn.n > 48) { bad++; continue; }
-        const key = order || store.toLowerCase() + '|' + kn.n;
-        const g = groups.get(key) || { store, order, n: kn.n, gap: cP >= 0 && /month/i.test(r[cP] || '') ? 'month' : 'fortnight', pays: {} };
-        g.pays[kn.k - 1] = { d, amt };
-        groups.set(key, g);
-      }
-      for (const g of groups.values()) {
-        // A plan from an earlier upload that took the order number as its price: replace it.
-        if (g.order) S.bnpl = S.bnpl.filter(x => { const broke = !x.order && String(Math.round(x.total)) === g.order; if (broke) fixed++; return !broke; });
-        const old = S.bnpl.find(x => g.order ? x.order === g.order : !x.order && x.store.toLowerCase() === g.store.toLowerCase() && x.n === g.n && x.known);
-        const known = Object.assign({}, old && old.known), dates = Object.assign({}, old && old.dates);
-        for (const [i, x] of Object.entries(g.pays)) { known[i] = x.amt; dates[i] = x.d; }
-        const idx = Object.keys(dates).map(Number).sort((a, b) => a - b), i0 = idx[0], d0 = parse(dates[i0]);
-        const first = ymd(g.gap === 'month' ? step(d0, 'month', -i0) : addDays(d0, -14 * i0));
-        const notLast = idx.filter(i => i < g.n - 1), each = known[notLast.length ? notLast[notLast.length - 1] : idx[idx.length - 1]];
-        const pl = { id: old ? old.id : S.nextId++, store: g.store, n: g.n, gap: g.gap, first, each, known, dates };
-        if (g.order) pl.order = g.order;
-        if (old && old.off) pl.off = old.off;
-        pl.total = r2(Array.from({ length: g.n }, (_, i) => known[i] != null ? known[i] : each).reduce((a, v) => a + v, 0));
-        if (!old) { S.bnpl.push(pl); added++; continue; }
-        const was = JSON.stringify([old.n, old.gap, old.first, old.total, old.known, old.dates]);
-        S.bnpl[S.bnpl.indexOf(old)] = pl;
-        if (was === JSON.stringify([pl.n, pl.gap, pl.first, pl.total, pl.known, pl.dates])) same++; else updated++;
-      }
-      return { added, same, updated, bad, fixed };
-    }
-    const cS = find('store', 'merchant', 'shop', 'retailer', 'name'), cT = find('total', 'price', 'order total', 'purchase amount', 'amount');
-    const cD = find('first payment', 'first', 'purchase date', 'date', 'bought', 'start');
-    const cN = find('payments', 'number of payments', 'instalments', 'installments', 'count'), cE = find('every', 'frequency', 'freq', 'schedule', 'interval', 'plan');
-    if (cS < 0 || cT < 0 || cD < 0) return { error: 'The file needs Store, Total and First payment columns.' };
+    const cD = find('due date', 'date', 'due'), cR = find('retailer', 'merchant', 'store', 'shop'), cO = find('afterpay order number', 'order number', 'order #', 'order');
+    const cP = find('payment', 'instalment', 'installment'), cA = find('amount (aud)', 'amount'), cT = find('type'), cC = find('category', 'plan');
+    if (cD < 0 || cR < 0 || cA < 0) return { error: 'The file needs Due date, Retailer and Amount columns.' };
+    const from = ymd(new Date(today().getFullYear(), today().getMonth(), 1)), months = new Map(), monthly = new Map();
+    let count = 0, bad = 0;
     for (const r of rows.slice(1)) {
-      if (isTotalRow(r)) continue;
-      const store = (r[cS] || '').slice(0, 40), total = r2(num(r[cT])), first = csvDate(r[cD]);
-      const nv = cN >= 0 ? r[cN] : '', kn = ofN(nv), n = kn ? kn.n : /^\s*\d+\s*$/.test(nv || '') ? +nv : 4;
-      const gap = cE >= 0 && /month/i.test(r[cE] || '') ? 'month' : 'fortnight';
-      if (!store || !(total > 0) || !first || !(n >= 1 && n <= 48)) { bad++; continue; }
-      if (S.bnpl.some(x => x.store.toLowerCase() === store.toLowerCase() && Math.abs(x.total - total) < 0.005 && x.first === first)) { same++; continue; }
-      S.bnpl.push({ id: S.nextId++, store, total, n, gap, first });
-      added++;
+      if (r.some(c => /^(grand )?total$/i.test(c))) continue;
+      const d = csvDate(r[cD]), store = (r[cR] || '').slice(0, 40), amt = r2(num(r[cA])), order = cO >= 0 ? (r[cO] || '').replace(/\s/g, '') : '';
+      const kn = cP >= 0 ? String(r[cP] || '').match(/(\d+)\s*(?:of|\/)\s*(\d+)/i) : null, k = kn ? +kn[1] : 0, n = kn ? +kn[2] : 0;
+      if (!d || !store || !(amt > 0)) { bad++; continue; }
+      if (d < from) continue; // payments before this month are done
+      count++;
+      const bk = (order || store.toLowerCase()) + ':' + (k || d);
+      const isMonthly = /month/i.test((cT >= 0 ? r[cT] : '') + ' ' + (cC >= 0 ? r[cC] : ''));
+      if (isMonthly) {
+        const key = order || store.toLowerCase(), g = monthly.get(key) || { order: key, store, pays: [] };
+        g.pays.push({ d, amt, k, n }); monthly.set(key, g);
+        continue;
+      }
+      const mk = d.slice(0, 7), dt = parse(d);
+      if (!months.has(mk)) months.set(mk, []);
+      months.get(mk).push({ name: store, amt, bk, d, meta: `${kn ? `${k}/${n}${k === n ? ' last' : ''} · ` : ''}${dt.getDate()} ${MON[dt.getMonth()]}` });
     }
-    return { added, same, updated, bad, fixed };
+    if (!count) return { error: bad ? 'No payments could be read from that file.' : 'That file has no payments from this month on.' };
+    const ms = [...months.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([month, lines]) => ({ month, lines: lines.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.name.localeCompare(b.name)) }));
+    const mo = [...monthly.values()].map(g => Object.assign(g, { pays: g.pays.sort((a, b) => a.d < b.d ? -1 : 1) }));
+    return { months: ms, monthly: mo, count, bad };
   }
-  function apCsvFile(file) {
+  const apMonthName = mk => `Afterpay · ${monName(mk)}`;
+  const apMonthlyName = g => `${g.store} (Afterpay Monthly)`.slice(0, 60);
+
+  // ----- applying it -----
+  function apApply(res) {
+    addPoint('Before uploading the Afterpay file');
+    const before = JSON.stringify({ items: S.items, bnpl: S.bnpl || [], nextId: S.nextId }), home = S.profile.home;
+    // the old Afterpay feature's costs and plans go
+    const old = S.items.filter(it => it.bnpl || it.bnplPlan).length;
+    S.items = S.items.filter(it => !it.bnpl && !it.bnplPlan);
+    S.bnpl = [];
+    let made = 0, upd = 0;
+    for (const { month, lines } of res.months) {
+      let it = S.items.find(x => x.ap && x.ap.month === month);
+      const ticked = new Set(it ? (it.subs || []).filter(x => x.paid).map(x => x.bk) : []);
+      const subs = lines.map(x => Object.assign({ name: x.name, amt: x.amt, bk: x.bk, meta: x.meta }, ticked.has(x.bk) ? { paid: true } : {}));
+      const due = lines[0].d;
+      if (it) { it.subs = subs; it.amt = apSum(subs); it.due = due; it.name = apMonthName(month); upd++; }
+      else { it = { id: S.nextId++, list: 'home', name: apMonthName(month), amt: apSum(subs), cur: home, rep: 'once', due, left: 0, paid: [], created: month + '-01', subs, ap: { month } }; S.items.push(it); made++; }
+      apSyncPaid(it);
+    }
+    for (const g of res.monthly) {
+      const first = g.pays[0], last = g.pays[g.pays.length - 1];
+      const left = first.n && first.k ? first.n - first.k + 1 : g.pays.length;
+      let it = S.items.find(x => x.ap && x.ap.order === g.order && !x.until);
+      if (it) {
+        // a later file starts further on: keep the first due date (earlier months keep their payment) and add those months to the count
+        let due = first.d, n = left;
+        if (it.due < first.d) { let k = 0; while (k < 60 && ymd(step(parse(it.due), 'month', k)) < first.d) k++; due = it.due; n = left + k; }
+        Object.assign(it, { amt: first.amt, due, left: n, name: apMonthlyName(g) }); it.ap.last = last.d; upd++;
+      }
+      else { S.items.push({ id: S.nextId++, list: 'home', name: apMonthlyName(g), amt: first.amt, cur: home, rep: 'month', due: first.d, left, paid: [], created: first.d.slice(0, 7) + '-01', ap: { order: g.order, last: last.d } }); made++; }
+    }
+    save(); closeDlg(); if (!single()) tab = 'home'; render();
+    toast(`Afterpay: ${made ? `${made} cost${made === 1 ? '' : 's'} added` : ''}${made && upd ? ', ' : ''}${upd ? `${upd} updated` : ''}${!made && !upd ? 'nothing to add' : ''}${old ? ` · ${old} old Afterpay cost${old === 1 ? '' : 's'} replaced` : ''}`,
+      { label: 'Undo', run: () => { const o = JSON.parse(before); S.items = o.items; S.bnpl = o.bnpl; S.nextId = o.nextId; save(); render(); } });
+  }
+  function apFile(file) {
     const rd = new FileReader();
     rd.onload = () => {
-      addPoint('Before uploading Afterpay plans');
-      const res = apImportCsv(String(rd.result || ''));
+      const res = apRead(String(rd.result || ''));
       if (res.error) { toast(res.error); return; }
-      if (res.added || res.updated || res.fixed) { save(); render(); }
-      if (dlg && dlg.kind === 'ap-plans') renderDlg();
-      const parts = [res.added ? `Added ${res.added} plan${res.added === 1 ? '' : 's'}` : 'No new plans', res.updated ? `${res.updated} updated` : '', res.fixed ? `${res.fixed} wrong plan${res.fixed === 1 ? '' : 's'} replaced` : '', res.same ? `${res.same} already there` : '', res.bad ? `${res.bad} row${res.bad === 1 ? '' : 's'} skipped (missing store, total or date)` : ''].filter(Boolean);
-      if (res.added || res.updated || res.fixed) { const ends = (S.bnpl || []).map(pl => { const ps = apPays(pl); return ps.length ? ps[ps.length - 1].d : null; }).filter(Boolean); if (ends.length) parts.push('all finished ' + shortDate(new Date(Math.max(...ends))) + ' ' + new Date(Math.max(...ends)).getFullYear()); }
-      toast(parts.join(' · '));
+      dlg = { kind: 'ap-file', res, name: file.name || 'Afterpay file' }; renderDlg();
     };
     rd.readAsText(file);
+  }
+  // What the file will add, before anything changes.
+  function apFileHtml() {
+    const { res, name } = dlg, p = S.profile;
+    const row = (t, sub, amt, tag) => `<div class="apf-r"><span><b>${esc(t)}</b>${tag ? ` <span class="tag-opt">${tag}</span>` : ''}<small>${esc(sub)}</small></span><b class="num">${amt}</b></div>`;
+    const days = lines => { const ds = [...new Set(lines.map(x => parse(x.d).getDate()))]; return ds.length > 1 ? ds.slice(0, -1).join(', ') + ' and ' + ds[ds.length - 1] : String(ds[0]); };
+    const rows = res.months.map(({ month, lines }) => {
+      const it = S.items.find(x => x.ap && x.ap.month === month);
+      return row(apMonthName(month), `${lines.length} payment${lines.length === 1 ? '' : 's'} · due ${days(lines)} ${MON[parse(lines[0].d).getMonth()]}`, money(apSum(lines), p.home), it ? 'update' : '');
+    }).join('') + res.monthly.map(g => {
+      const f = g.pays[0], l = g.pays[g.pays.length - 1], left = f.n && f.k ? f.n - f.k + 1 : g.pays.length, fd = parse(f.d), ld = parse(l.d);
+      const it = S.items.find(x => x.ap && x.ap.order === g.order && !x.until);
+      return row(apMonthlyName(g), `own cost · every month on the ${fd.getDate()}${['th', 'st', 'nd', 'rd'][fd.getDate() % 10 > 3 || [11, 12, 13].includes(fd.getDate()) ? 0 : fd.getDate() % 10]} · from ${fd.getDate()} ${MON[fd.getMonth()]} · ${left} payment${left === 1 ? '' : 's'} left, last ${ld.getDate()} ${MON[ld.getMonth()]} ${ld.getFullYear()}`, `${money(f.amt, p.home)}<small>/month</small>`, it ? 'update' : '');
+    }).join('');
+    const old = S.items.filter(it => it.bnpl || it.bnplPlan).length;
+    return `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+      <div class="dlg-head"><h2 id="dlg-t">Afterpay file</h2><small class="apf-fn">${esc(name)}</small></div>
+      <p class="sub">${res.count} payment${res.count === 1 ? '' : 's'} read. Pay in 4 goes into one cost per month, a line per payment; Pay Monthly gets its own cost.${res.bad ? ` ${res.bad} row${res.bad === 1 ? '' : 's'} couldn't be read.` : ''}</p>
+      <div class="apf">${rows}</div>
+      <p class="sub apf-note">Costs already made from an earlier file are updated; payments you ticked paid stay ticked.${old ? ` Your ${old} old Afterpay cost${old === 1 ? ' is' : 's are'} replaced.` : ''} A restore point is saved first.</p>
+      <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="cancel" title="Close without changing anything">Cancel</button><button type="button" class="btn" data-act="ap-file-add" title="Add these costs to your budget">Add to my costs</button></div>
+    </div></div>`;
+  }
+  function fabHtml() {
+    const listName = tab === 'other' && !single() ? CUR[S.profile.other].country : single() ? 'Costs' : 'Local';
+    return `<div class="overlay fab-ov" data-act="scrim"><div class="fab-menu" role="menu" aria-label="Add">
+      <button type="button" role="menuitem" class="fab-i" data-act="fab-add" title="Add a cost to ${esc(listName)}"><span class="fab-ic">${ICON.plus}</span><span><b>Add a cost</b><small>${esc(listName)}</small></span></button>
+      <label role="menuitem" class="fab-i" title="Upload the Afterpay payments file (CSV)"><input type="file" class="ap-csv-in" accept=".csv,text/csv,text/plain" hidden><span class="fab-ic">${ICON.up}</span><span><b>Upload Afterpay file</b><small>Makes a cost for each month</small></span></label>
+    </div></div>`;
   }
 
   // ---------- events ----------
@@ -1831,8 +1554,6 @@
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'swipe-del') { swOpen = null; removeItem(+b.dataset.id); return; }
-    if (act === 'ap-open') { const k = b.dataset.from; if (apOpen.has(k)) apOpen.delete(k); else apOpen.add(k); render(); return; }
-    if (act === 'ap-ahead') { apAheadOn = !apAheadOn; render(); return; }
     if (act === 'fab') { dlg = { kind: 'fab' }; renderDlg(); return; }
     if (act === 'nav') { view = b.dataset.view; confirmReset = false; confirmRp = null; render(); window.scrollTo(0, 0); }
     else if (act === 'rp') { const at = +b.dataset.at; if (confirmRp === at) restorePoint(at); else { confirmRp = at; render(); } }
@@ -1858,11 +1579,7 @@
     else if (act === 'saveq') saveQuick(+b.dataset.q);
     else if (act === 'save-open') { const lo = Math.max(summary(vmFrom(), vmTo(), vmRate()).saved, 0), v = Math.min(Math.round(num(saveDraft || '0') * 100) / 100, lo); if (v > 0) { dlg = { kind: 'save', amt: v, done: false }; renderDlg(); } }
     else if (act === 'unsave') { const mk = vm(), was = S.savings[mk]; delete S.savings[mk]; saveDraft = String(was.amt); save(); render(); toast('Savings unmarked', { label: 'Undo', run: () => { S.savings[mk] = was; saveDraft = null; save(); render(); } }); }
-    else if (act === 'ap-add') apAdd(b.dataset.from);
-    else if (act === 'ap-plans') apOpenPlans();
-    else if (act === 'ap-review') { dlg = { kind: 'ap-diff', id: +b.dataset.id }; renderDlg(); }
-    else if (act === 'ap-line-paid') { const it = S.items.find(x => x.id === +b.dataset.id); if (it && it.bnpl) apLinePaid(it, b.dataset.k); }
-    else if (act === 'ap-line-del' || act === 'ap-line-back') { const it = S.items.find(x => x.id === +b.dataset.id); if (it && it.bnpl) (act === 'ap-line-del' ? apLineDel : apLineBack)(it, b.dataset.k); }
+    else if (act === 'ap-line-paid') { const it = S.items.find(x => x.id === +b.dataset.id); if (isAp(it)) apLinePaid(it, b.dataset.k); }
     else if (act === 'edit') { const it = S.items.find(x => x.id === +b.dataset.id); if (it) openEditor(it); }
     else if (act === 'month') { openMonth = openMonth === b.dataset.key && b.classList.contains('month-btn') ? '-' : b.dataset.key; render(); }
     else if (act === 'ratemode') { document.querySelector('#setup [name="ratemode"]').value = b.dataset.mode; syncSetup(); }
@@ -1893,7 +1610,7 @@
     if (e.target.closest('#setup')) syncSetup();
   });
   $app.addEventListener('change', e => {
-    if (e.target.classList.contains('ap-csv-in') && e.target.files[0]) { apCsvFile(e.target.files[0]); e.target.value = ''; return; }
+    if (e.target.classList.contains('ap-csv-in') && e.target.files[0]) { apFile(e.target.files[0]); e.target.value = ''; return; }
     if (e.target.matches('[data-act="restore"]') && e.target.files[0]) restore(e.target.files[0]);
     else if (e.target.closest('#setup')) syncSetup();
   });
@@ -1905,18 +1622,8 @@
       const b = e.target.closest('[data-act]');
       if (!b || b.disabled) return;
       const act = b.dataset.act;
-      if (dlg.kind === 'fab') { if (act === 'fab-add') { closeDlg(); openEditor(null, tab === 'other' && !single() ? 'other' : 'home'); } else if (act === 'fab-ap') apOpenPlans(); return; }
-      if (dlg.kind === 'ap-plans' && act === 'ap-ahead') { apAheadOn = !apAheadOn; renderDlg(); return; }
-      if (dlg.kind === 'ap-plans' && act !== 'cancel') {
-        if (act === 'ap-new') { dlg.form = apNewForm(); dlg.sure = null; renderDlg(); const el = document.getElementById('ap-store'); if (el) el.focus(); }
-        else if (act === 'ap-edit') { const pl = S.bnpl.find(x => x.id === +b.dataset.id); if (pl) { dlg.form = apNewForm(pl); dlg.sure = null; renderDlg(); } }
-        else if (act === 'ap-gap') { apReadForm(); dlg.form.gap = b.dataset.gap; renderDlg(); }
-        else if (act === 'ap-form-x') { dlg.form = null; renderDlg(); }
-        else if (act === 'ap-save') apSavePlan();
-        else if (act === 'ap-del') apDelPlan(+b.dataset.id);
-        return;
-      }
-      if (act === 'ap-apply') { const it = S.items.find(x => x.id === dlg.id); if (it) apUpdate(it); return; }
+      if (dlg.kind === 'fab') { if (act === 'fab-add') { closeDlg(); openEditor(null, tab === 'other' && !single() ? 'other' : 'home'); } return; }
+      if (act === 'ap-file-add') { apApply(dlg.res); return; }
       if (act === 'cancel') closeDlg();
       else if (act === 'sent-save') saveSent();
       else if (act === 'sent-del') { const mk = vm(), was = S.sent[mk]; delete S.sent[mk]; save(); closeDlg(); render(); toast('Money sent removed', { label: 'Undo', run: () => { S.sent[mk] = was; save(); render(); } }); }
@@ -1962,7 +1669,6 @@
   });
   $modal.addEventListener('input', e => {
     if (dlg) {
-      if (dlg.kind === 'ap-plans' && dlg.form) { apReadForm(); const pv = document.getElementById('ap-prev'); if (pv) pv.textContent = apPreview(dlg.form); return; }
       if (e.target.id === 'sent-amt') { dlg.amt = e.target.value; const c = document.getElementById('sent-conv'); if (c) c.innerHTML = sentConv(); }
       return;
     }
@@ -1988,14 +1694,13 @@
   });
   $modal.addEventListener('change', e => {
     if (dlg) {
-      if ((e.target.id === 'ap-csv' || e.target.classList.contains('ap-csv-in')) && e.target.files[0]) { if (dlg.kind === 'fab') { closeDlg(); if (!single()) tab = 'home'; } apCsvFile(e.target.files[0]); return; }
+      if (e.target.classList.contains('ap-csv-in') && e.target.files[0]) { const f = e.target.files[0]; closeDlg(); apFile(f); return; }
       if (e.target.id === 'sent-tick') dlg.tick = e.target.checked;
       if (e.target.id === 'save-done') { dlg.done = e.target.checked; const ok = document.querySelector('[data-act="save-ok"]'); if (ok) ok.disabled = !dlg.done; }
       return;
     }
     if (!draft) return;
     if (e.target.id === 'd-due') { draft.due = e.target.value; updateEditorTexts(); }
-    if (e.target.dataset.subsep != null) { const x = draft.subs[+e.target.dataset.subsep], pid = x.bk.split(':')[0]; for (const y of draft.subs) if (y.bk && y.bk.split(':')[0] === pid) y.sep = e.target.checked; renderEditor(); }
     if (e.target.id === 'd-brk') {
       if (e.target.checked) draft.subs = [{ name: draft.name.trim(), amt: hasNum(draft.amt) ? String(num(draft.amt)) : '' }];
       else { draft.amt = subsTotal().toFixed(2); draft.subs = null; }
