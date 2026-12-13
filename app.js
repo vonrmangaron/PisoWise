@@ -1445,6 +1445,8 @@
       if (isMonthly) {
         const key = order || store.toLowerCase(), g = monthly.get(key) || { order: key, store, pays: [] };
         g.pays.push({ d, amt, k, n }); monthly.set(key, g);
+        const dm = parse(d);
+        lines.push({ name: store, amt, bk, d, mo: key, meta: `${kn ? `${k}/${n}${k === n ? ' last' : ''} · ` : ''}${dm.getDate()} ${MON[dm.getMonth()]}` });
         continue;
       }
       const dt = parse(d);
@@ -1468,11 +1470,11 @@
       const d = parse(x.d);
       let P = null; for (const q of pd) if (q <= d) P = q; else break;
       if (!P) P = pd[0] || d;
-      const k = ymd(P);
-      if (!g.has(k)) { const N = pd.find(q => q > P) || null; g.set(k, { from: k, to: N ? ymd(N) : null, lines: [] }); }
+      const k = ymd(P) + '|' + (x.mo || '');
+      if (!g.has(k)) { const N = pd.find(q => q > P) || null; g.set(k, { from: ymd(P), to: N ? ymd(N) : null, mo: x.mo || '', name: x.name, lines: [] }); }
       g.get(k).lines.push(x);
     }
-    return [...g.values()].sort((a, b) => a.from < b.from ? -1 : 1).map(x => Object.assign(x, { lines: x.lines.sort(apOrder) }));
+    return [...g.values()].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : (a.mo ? 1 : 0) - (b.mo ? 1 : 0)).map(x => Object.assign(x, { lines: x.lines.sort(apOrder) }));
   }
   // "Afterpay · December pay" for a monthly salary, "Afterpay · 19 Dec pay" when paid weekly or fortnightly
   function apPayName(from) {
@@ -1487,16 +1489,18 @@
   // Rebuild the pay-period Afterpay costs from the saved payments (S.apList), keeping every Paid tick.
   function apRegroup() {
     const list = S.apList || [], home = S.profile.home;
-    const ticked = new Set(), old = S.items.filter(it => it.ap && (it.ap.from || it.ap.month));
+    const ticked = new Set(), old = S.items.filter(it => it.ap && (it.ap.from || it.ap.month || it.ap.order));
     for (const it of old) for (const x of it.subs || []) if (x.paid && x.bk) ticked.add(x.bk);
+    // a monthly plan from before (one repeating cost): its paid dates become ticked lines
+    for (const it of old) if (it.ap.order && !it.ap.from) for (const pd of it.paid || []) { const x = list.find(y => y.mo === it.ap.order && y.d === pd); if (x) ticked.add(x.bk); }
     let made = 0, upd = 0, gone = 0;
     const keep = new Set();
     for (const gr of apGroups(list)) {
-      let it = old.find(x => x.ap.from === gr.from && !keep.has(x.id));
+      let it = old.find(x => x.ap.from === gr.from && (x.ap.order || '') === gr.mo && !keep.has(x.id));
       const subs = gr.lines.map(x => Object.assign({ name: x.name, amt: x.amt, bk: x.bk, meta: x.meta }, ticked.has(x.bk) ? { paid: true } : {}));
-      const ap = { from: gr.from, to: gr.to };
-      if (it) { const was = JSON.stringify([it.subs, it.name]); Object.assign(it, { subs, amt: apSum(subs), due: gr.from, name: apPayName(gr.from), ap, created: gr.from.slice(0, 7) + '-01' }); if (was !== JSON.stringify([it.subs, it.name])) upd++; }
-      else { it = { id: S.nextId++, list: 'home', name: apPayName(gr.from), amt: apSum(subs), cur: home, rep: 'once', due: gr.from, left: 0, paid: [], created: gr.from.slice(0, 7) + '-01', subs, ap }; S.items.push(it); made++; }
+      const ap = Object.assign({ from: gr.from, to: gr.to }, gr.mo ? { order: gr.mo } : {}), name = gr.mo ? apMonthlyName({ store: gr.name }) : apPayName(gr.from);
+      if (it) { const was = JSON.stringify([it.subs, it.name]); Object.assign(it, { subs, amt: apSum(subs), due: gr.from, rep: 'once', left: 0, name, ap, created: gr.from.slice(0, 7) + '-01' }); if (was !== JSON.stringify([it.subs, it.name])) upd++; }
+      else { it = { id: S.nextId++, list: 'home', name, amt: apSum(subs), cur: home, rep: 'once', due: gr.from, left: 0, paid: [], created: gr.from.slice(0, 7) + '-01', subs, ap }; S.items.push(it); made++; }
       keep.add(it.id);
       apSyncPaid(it);
     }
@@ -1515,22 +1519,11 @@
     S.bnpl = [];
     // the newest file wins; payments before this month stay as they were (a file only lists what's still to come)
     const from = ymd(new Date(today().getFullYear(), today().getMonth(), 1)), have = new Set(res.lines.map(x => x.bk));
-    S.apList = (S.apList || []).filter(x => x.d < from && !have.has(x.bk)).concat(res.lines.map(({ name, amt, bk, d, meta }) => ({ name, amt, bk, d, meta })));
-    let { made, upd } = apRegroup();
-    for (const g of res.monthly) {
-      const first = g.pays[0], last = g.pays[g.pays.length - 1];
-      const left = first.n && first.k ? first.n - first.k + 1 : g.pays.length;
-      let it = S.items.find(x => x.ap && x.ap.order === g.order && !x.until);
-      if (it) {
-        // a later file starts further on: keep the first due date (earlier months keep their payment) and add those months to the count
-        let due = first.d, n = left;
-        if (it.due < first.d) { let k = 0; while (k < 60 && ymd(step(parse(it.due), 'month', k)) < first.d) k++; due = it.due; n = left + k; }
-        Object.assign(it, { amt: first.amt, due, left: n, name: apMonthlyName(g) }); it.ap.last = last.d; upd++;
-      }
-      else { S.items.push({ id: S.nextId++, list: 'home', name: apMonthlyName(g), amt: first.amt, cur: home, rep: 'month', due: first.d, left, paid: [], created: first.d.slice(0, 7) + '-01', ap: { order: g.order, last: last.d } }); made++; }
-    }
+    S.apList = (S.apList || []).filter(x => x.d < from && !have.has(x.bk)).concat(res.lines.map(({ name, amt, bk, d, meta, mo }) => Object.assign({ name, amt, bk, d, meta }, mo ? { mo } : {})));
+    apRegroup();
     save(); closeDlg(); if (!single()) tab = 'home'; render();
-    toast(`Afterpay: ${made ? `${made} cost${made === 1 ? '' : 's'} added` : ''}${made && upd ? ', ' : ''}${upd ? `${upd} updated` : ''}${!made && !upd ? 'nothing new' : ''}${old ? ` · ${old} old Afterpay cost${old === 1 ? '' : 's'} replaced` : ''}`,
+    const pays = new Set(apGroups(res.lines).map(g => g.from)).size;
+    toast(`Afterpay: ${res.count} payment${res.count === 1 ? '' : 's'} across ${pays} pay${pays === 1 ? '' : 's'}${old ? ` · ${old} old Afterpay cost${old === 1 ? '' : 's'} replaced` : ''}`,
       { label: 'Undo', run: () => { const o = JSON.parse(before); S.items = o.items; S.bnpl = o.bnpl; S.nextId = o.nextId; S.apList = o.apList; save(); render(); } });
   }
   function apFile(file) {
@@ -1547,18 +1540,18 @@
     const { res, name } = dlg, p = S.profile;
     const row = (t, sub, amt, tag) => `<div class="apf-r"><span><b>${esc(t)}</b>${tag ? ` <span class="tag-opt">${tag}</span>` : ''}<small>${esc(sub)}</small></span><b class="num">${amt}</b></div>`;
     const fd = s => { const d = parse(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
-    const rows = apGroups(res.lines).map(gr => {
+    const rows = apGroups(res.lines).filter(gr => !gr.mo).map(gr => {
       const it = S.items.find(x => x.ap && x.ap.from === gr.from);
       return row(apPayName(gr.from), `${gr.lines.length} payment${gr.lines.length === 1 ? '' : 's'} · ${apDays(gr.lines)} · from your ${fd(gr.from)} pay${gr.to ? `, until ${fd(ymd(addDays(parse(gr.to), -1)))}` : ''}`, money(apSum(gr.lines), p.home), it ? 'update' : '');
     }).join('') + res.monthly.map(g => {
       const f = g.pays[0], l = g.pays[g.pays.length - 1], left = f.n && f.k ? f.n - f.k + 1 : g.pays.length, fd = parse(f.d), ld = parse(l.d);
-      const it = S.items.find(x => x.ap && x.ap.order === g.order && !x.until);
-      return row(apMonthlyName(g), `own cost · every month on the ${fd.getDate()}${['th', 'st', 'nd', 'rd'][fd.getDate() % 10 > 3 || [11, 12, 13].includes(fd.getDate()) ? 0 : fd.getDate() % 10]} · from ${fd.getDate()} ${MON[fd.getMonth()]} · ${left} payment${left === 1 ? '' : 's'} left, last ${ld.getDate()} ${MON[ld.getMonth()]} ${ld.getFullYear()}`, `${money(f.amt, p.home)}<small>/month</small>`, it ? 'update' : '');
+      const it = S.items.find(x => x.ap && x.ap.order === g.order), g0 = apGroups(res.lines).find(gr => gr.mo === g.order);
+      return row(apMonthlyName(g), `own cost in each pay · ${fd.getDate()} ${MON[fd.getMonth()]} from your ${g0 ? (d => `${d.getDate()} ${MON[d.getMonth()]}`)(parse(g0.from)) : ''} pay · ${left} payment${left === 1 ? '' : 's'} left, last ${ld.getDate()} ${MON[ld.getMonth()]} ${ld.getFullYear()}`, `${money(f.amt, p.home)}<small>/month</small>`, it ? 'update' : '');
     }).join('');
     const old = S.items.filter(it => it.bnpl || it.bnplPlan).length;
     return `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
       <div class="dlg-head"><h2 id="dlg-t">Afterpay file</h2><small class="apf-fn">${esc(name)}</small></div>
-      <p class="sub">${res.count} payment${res.count === 1 ? '' : 's'} read. Each pay covers the Afterpay due until your next payday: one cost per pay, a line per payment. Pay Monthly gets its own cost.${res.bad ? ` ${res.bad} row${res.bad === 1 ? '' : 's'} couldn't be read.` : ''}</p>
+      <p class="sub">${res.count} payment${res.count === 1 ? '' : 's'} read. Each pay covers the Afterpay due until the day before your next payday: one cost per pay, a line per payment. Pay Monthly gets its own cost in each pay.${res.bad ? ` ${res.bad} row${res.bad === 1 ? '' : 's'} couldn't be read.` : ''}</p>
       <div class="apf">${rows}</div>
       <p class="sub apf-note">Costs already made are updated; payments you ticked paid stay ticked. If your paydays change in Setup, the payments move to the right pay by themselves.${old ? ` Your ${old} old Afterpay cost${old === 1 ? ' is' : 's are'} replaced.` : ''} A restore point is saved first.</p>
       <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="cancel" title="Close without changing anything">Cancel</button><button type="button" class="btn" data-act="ap-file-add" title="Add these costs to your budget">Add to my costs</button></div>
