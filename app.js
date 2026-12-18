@@ -32,6 +32,7 @@
   const UNIT = { week: 7, fortnight: 14, month: 30.44, quarter: 91.31, year: 365.25 };
 
   const ICON = {
+    doc: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
     pen: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
     x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     chevL: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
@@ -450,10 +451,10 @@
       const big = key === 'other' ? otherBig(tot) : money(tot, p.home);
       const nOff = S.items.filter(it => it.list === key && !counted(it, mk) && occurrences(it, from, to).length).length;
       const sub = (key === 'other' && twoCur && rate ? money(tot, p.home) + ' · ' : '') + `${n} cost${n === 1 ? '' : 's'} · ${toPayText(tot, due)}${nOff ? ` · ${nOff} not counted` : ''}`;
-      const sentNote = key === 'other' && sent ? `<div class="sent-note"><span>Sent <b>${money(sent.amt, p.home)}</b>${twoCur && sent.rate ? ` (≈ ${money(sent.amt * sent.rate, p.other)})` : ''} on ${esc(shortDate(parse(sent.date)))}</span><button type="button" class="link" data-act="sent">Change</button></div>` : '';
+      const sentNote = key === 'other' && sent ? `<div class="sent-note"><span>Sent <b>${sent.other != null && twoCur ? money(sent.other, p.other) + `</b> (≈ ${money(sent.amt, p.home)})` : money(sent.amt, p.home) + '</b>' + (twoCur && sent.rate ? ` (≈ ${money(sent.amt * sent.rate, p.other)})` : '')} on ${esc(shortDate(parse(sent.date)))}</span><button type="button" class="link" data-act="sent">Change</button></div>` : '';
       const nHidden = one && key === 'home' ? S.items.filter(it => it.list === 'other').length : 0;
       const hiddenNote = nHidden ? `<div class="sent-note"><span>${nHidden} ${esc(otherName)} cost${nHidden === 1 ? ' is' : 's are'} saved but hidden — Single Entry.</span><button type="button" class="link" data-act="nav" data-view="setup">Setup</button></div>` : '';
-      return `<div class="sum"><div class="sum-t"><b class="sum-big">${big}</b><small>${esc(sub)}</small></div>${key === 'other' ? `<button type="button" class="btn sum-btn" data-act="sent">Money sent</button>` : ''}</div>${sentNote}${hiddenNote}`;
+      return `<div class="sum"><div class="sum-t"><b class="sum-big">${big}</b><small>${esc(sub)}</small></div><div class="sm-btns">${smBtn(key)}${key === 'other' ? `<button type="button" class="btn sum-btn" data-act="sent" title="Say how much you sent to ${esc(otherName)} this month">Money sent</button>` : ''}</div></div>${sentNote}${hiddenNote}`;
     };
 
     const overview = () => {
@@ -484,7 +485,7 @@
         </div>
         <div class="chips"><button type="button" class="chip" data-act="saveq" data-q="0">None</button><button type="button" class="chip" data-act="saveq" data-q="0.5">Half</button><button type="button" class="chip" data-act="saveq" data-q="1">All</button></div>
         <button type="button" class="btn" data-act="save-open"${sv > 0 ? '' : ' disabled'}>I moved ${money(sv, p.home)} to savings</button>`;
-      return `<div class="ov"><div class="ov-pie"><h3>Where your pay goes</h3>${pieSvg(segs, base, s.income > 0 ? 'Pay' : 'Costs', money(Math.round(s.income > 0 ? s.income : s.costs), p.home).replace(/\.00$/, ''))}<div class="pd-list">${pd}</div></div>${plan}</div>`;
+      return `<div class="ov"><div class="ov-pie"><div class="sm-ovh"><h3>Where your pay goes</h3>${smBtn('over')}</div>${pieSvg(segs, base, s.income > 0 ? 'Pay' : 'Costs', money(Math.round(s.income > 0 ? s.income : s.costs), p.home).replace(/\.00$/, ''))}<div class="pd-list">${pd}</div></div>${plan}</div>`;
     };
 
     // One list's rows: the phone shows one at a time under the tabs, tablet and desktop show them side by side.
@@ -527,6 +528,7 @@
     const cols = [['other', otherName, 'dot-other'], ['home', homeName, 'dot-home'], ['over', 'Overview', 'dot-over']]
       .filter(x => !one || x[0] !== 'other').map(([k, label, dot]) => `<section class="col col-${k}" aria-label="${esc(label)}"><header class="col-h"><span class="dot ${dot}"></span><h2>${esc(label)}</h2></header><div class="col-b">${body(k)}</div></section>`).join('');
 
+    function smBtn(key) { return `<button type="button" class="btn-ghost sm-open" data-act="summary" data-list="${key}" title="A list of this tab for ${esc(MON_LONG[mon])}, sized for one screenshot, with Copy as text">${ICON.doc}Summary</button>`; }
     const tileSub = (tot, due, extra) => extra || toPayText(tot, due);
     return `<div class="wrap${one ? ' one' : ''}">
       <header class="top">
@@ -578,19 +580,32 @@
     for (const it of S.items) if (it.list === 'other') if (counted(it, mk)) for (const d of occurrences(it, f, monthEnd(f))) if (!isPaid(it, d)) out.push({ it, k: ymd(d) });
     return out;
   }
+  // Money sent is entered in the overseas currency (what the family received) when there is a rate; 'Enter in A$' switches.
+  const sentPeso = () => { const p = S.profile; return p.home !== p.other && !single() && !!vmRate(); };
+  const ROUND_TO = 500;
+  function sentNeed() { const s = summary(vmFrom(), vmTo(), vmRate()); return Math.round(s.other * vmRate()); }
   function openSent() {
-    const mk = vm(), s = summary(vmFrom(), vmTo(), vmRate()), cur = (S.sent || {})[mk];
-    dlg = { kind: 'sent', amt: cur ? String(cur.amt) : (s.other > 0 ? (Math.round(s.other * 100) / 100).toFixed(2) : ''), tick: true };
+    const mk = vm(), s = summary(vmFrom(), vmTo(), vmRate()), cur = (S.sent || {})[mk], pe = sentPeso();
+    let c = pe ? 'other' : 'home', amt = '';
+    if (cur) { if (pe && cur.other != null) amt = String(cur.other); else { c = 'home'; amt = String(cur.amt); } }
+    else if (s.other > 0) amt = pe ? String(Math.ceil(sentNeed() / ROUND_TO) * ROUND_TO) : (Math.round(s.other * 100) / 100).toFixed(2);
+    dlg = { kind: 'sent', amt, tick: true, cur: c };
     renderDlg();
   }
   function sentConv() {
     const p = S.profile, rate = vmRate(), s = summary(vmFrom(), vmTo(), rate);
     if (p.home === p.other || !rate) return '';
+    if (dlg.cur === 'other') {
+      const v = num(dlg.amt), need = sentNeed(), diff = v - need;
+      if (!(v > 0)) return `This month's list ${money(need, p.other)}`;
+      return `≈ <b>${money(v / rate, p.home)}</b> at ${sym(p.other).trim()}${rate.toFixed(2)} · ${Math.abs(diff) < 1 ? 'covers the whole list' : `<b>${money(Math.abs(diff), p.other)} ${diff > 0 ? 'more' : 'less'}</b> than the list`}`;
+    }
     const v = num(dlg.amt) * rate, need = s.other * rate, diff = v - need;
     return `≈ <b>${money(v, p.other)}</b> at ${sym(p.other).trim()}${rate.toFixed(2)} · this month's list ${money(need, p.other)}<br>${!(num(dlg.amt) > 0) ? '' : Math.abs(diff) < 1 ? 'Covers the whole list.' : diff > 0 ? money(diff, p.other) + ' more than the list.' : money(-diff, p.other) + ' less than the list.'}`;
   }
   function renderDlg() {
     if (dlg.kind === 'fab') { $modal.innerHTML = fabHtml(); return; }
+    if (dlg.kind === 'summary') { $modal.innerHTML = smHtml(); return; }
     if (dlg.kind === 'ap-file') { $modal.innerHTML = apFileHtml(); return; }
     if (dlg.kind === 'ap-paste') { $modal.innerHTML = apPasteHtml(); return; }
     const p = S.profile, mk = vm(), t = vmFrom(), otherName = CUR[p.other].country;
@@ -598,8 +613,7 @@
       const open = otherOpen(mk), had = (S.sent || {})[mk];
       $modal.innerHTML = `<div class="overlay" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
         <div class="dlg-head"><h2 id="dlg-t">Money sent to ${esc(otherName)}</h2><span class="pill pill-other">${MON_LONG[t.getMonth()]}</span></div>
-        <label class="fld"><span>Amount sent</span><span class="prefix"><span>${esc(sym(p.home).trim())}</span><input class="num" id="sent-amt" inputmode="decimal" value="${esc(dlg.amt)}" placeholder="0.00"></span>
-          <small id="sent-conv">${sentConv()}</small></label>
+        ${sentFieldHtml()}
         ${open.length ? `<label class="chk chk-box"><input type="checkbox" id="sent-tick"${dlg.tick ? ' checked' : ''}><span>Tick all ${open.length} unpaid ${esc(otherName)} cost${open.length === 1 ? '' : 's'} for ${MON_LONG[t.getMonth()]} as paid<small>Local costs are not changed.</small></span></label>`
           : `<p class="sub">Every ${esc(otherName)} cost this month is already ticked.</p>`}
         <p class="err" id="dlg-err" hidden></p>
@@ -614,6 +628,94 @@
       </div></div>`;
     }
   }
+  function sentFieldHtml() {
+    const p = S.profile, pe = dlg.cur === 'other', c = pe ? p.other : p.home;
+    const need = pe ? sentNeed() : 0, up = Math.ceil(need / ROUND_TO) * ROUND_TO, v = num(dlg.amt);
+    const chip = (amt, label) => `<button type="button" class="sm-chip${hasNum(dlg.amt) && Math.abs(v - amt) < 0.5 ? ' on' : ''}" data-act="sent-q" data-v="${amt}" aria-pressed="${hasNum(dlg.amt) && Math.abs(v - amt) < 0.5}" title="${esc(label)}: ${esc(money(amt, c))}"><b>${money(amt, c)}</b><small>${esc(label)}</small></button>`;
+    const chips = pe && need > 0 ? `<div class="sm-chips">${chip(need, 'Exact list')}${up !== need ? chip(up, 'Rounded up') : ''}</div>` : '';
+    const sw = sentPeso() ? `<button type="button" class="link sm-cur" data-act="sent-cur" title="${pe ? `Type the ${esc(p.home)} you paid instead` : `Type the ${esc(p.other)} received instead`}">${pe ? `Enter in ${esc(sym(p.home).trim())}` : `Enter in ${esc(sym(p.other).trim())}`}</button>` : '';
+    return `<div class="fld"><span class="sm-lbl"><span>${pe ? 'How much did you send?' : 'Amount sent'}</span>${sw}</span>${chips}
+      <span class="prefix"><span>${esc(sym(c).trim())}</span><input class="num" id="sent-amt" inputmode="decimal" value="${esc(dlg.amt)}" placeholder="${pe ? '0' : '0.00'}" aria-label="Amount sent in ${esc(c)}"></span>
+      <small id="sent-conv">${sentConv()}</small></div>`;
+  }
+
+  // ---------- summary of one tab (fits one phone screenshot; Copy as text for Messenger) ----------
+  function smData(key) {
+    const p = S.profile, mk = vm(), from = vmFrom(), to = vmTo(), rate = vmRate(), one = single();
+    const twoCur = p.home !== p.other && !one, otherName = CUR[p.other].country;
+    const title = `${key === 'other' ? otherName : key === 'home' ? (one ? 'Costs' : 'Local') : 'Overview'} · ${MON_LONG[from.getMonth()]} ${from.getFullYear()}`;
+    const s = summary(from, to, rate);
+    if (key === 'over') {
+      const moved = (S.savings || {})[mk], lo = Math.max(s.saved, 0);
+      const sv = moved ? Math.min(moved.amt, lo) : Math.min(Math.max(num(saveDraft || '0'), 0), lo);
+      const pes = v => twoCur && rate ? money(v * rate, p.other) : '';
+      const rows = [
+        { name: 'Pay', amt: s.income },
+        one ? null : { name: otherName, amt: s.other, tag: pes(s.other) },
+        { name: one ? 'Costs' : 'Local', amt: s.home },
+        { name: 'Savings', amt: sv, tag: moved ? 'moved ✓' : sv > 0 ? 'planned' : '' },
+        { name: 'Spare', amt: lo - sv, tag: pes(lo - sv) }
+      ].filter(Boolean);
+      return { title, cur: p.home, big: s.saved, bigLabel: s.saved >= 0 ? 'Leftover' : 'Over budget', sub: `Pay − costs`, rows, foot: [] };
+    }
+    const pe = key === 'other' && twoCur && !!rate, cur = pe ? p.other : p.home, rows = [];
+    for (const it of S.items) {
+      if (it.list !== key || !counted(it, mk)) continue;
+      const occ = occurrences(it, from, to), n = occ.length;
+      if (!n) continue;
+      let v;
+      if (it.cur === cur) v = it.amt * n;
+      else { const h = toHome(it.amt, it.cur, rate); if (h == null) continue; v = cur === p.home ? h * n : h * n * rate; }
+      const ds = debtState(it), tags = [];
+      if (n > 1) tags.push(n + '×');
+      if (ds && ds.remaining) tags.push(ds.remaining + ' left');
+      rows.push({ name: it.name, amt: v, tag: tags.join(' · '), paid: occ.every(d => isPaid(it, d)), d: occ[0].getTime() });
+    }
+    rows.sort((a, b) => a.d - b.d);
+    const total = rows.reduce((a, x) => a + x.amt, 0), foot = [['Total', money(total, cur), true]];
+    const sent = key === 'other' ? (S.sent || {})[mk] : null;
+    if (sent) {
+      const got = pe ? (sent.other != null ? sent.other : sent.rate ? Math.round(sent.amt * sent.rate) : null) : sent.amt;
+      if (got != null) {
+        foot.push([`Sent ${shortDate(parse(sent.date))}`, money(got, cur) + ' ✓', true]);
+        const d = got - total;
+        if (Math.abs(d) >= (pe ? 1 : 0.01)) foot.push([d > 0 ? 'Extra' : 'Short', money(Math.abs(d), cur), false]);
+      }
+    } else {
+      const paid = rows.filter(x => x.paid).reduce((a, x) => a + x.amt, 0);
+      if (paid > 0.004 && total - paid > 0.004) { foot.push(['Paid', money(paid, cur), false]); foot.push(['To pay', money(total - paid, cur), false]); }
+    }
+    const subs = [`${rows.length} cost${rows.length === 1 ? '' : 's'}`];
+    if (pe) subs.push(`rate ${sym(p.other).trim()}${rate.toFixed(2)} = ${sym(p.home).trim()}1`);
+    return { title, cur, big: total, bigLabel: '', sub: subs.join(' · '), rows, foot };
+  }
+  function smHtml() {
+    const d = smData(dlg.list), n = d.rows.length, dense = n > 18 ? ' sm-d2' : n > 12 ? ' sm-d1' : '';
+    const rows = n ? d.rows.map(x => `<div class="sm-r${x.paid ? ' paid' : ''}"><span class="sm-n">${esc(x.name)}${x.tag ? `<small>${esc(x.tag)}</small>` : ''}</span><span class="sm-a">${money(x.amt, d.cur)}${x.paid ? ' ✓' : ''}</span></div>`).join('')
+      : '<div class="sm-r"><span class="sm-n">Nothing counted this month</span></div>';
+    const foot = d.foot.length ? `<div class="sm-foot">${d.foot.map(([k, v, b]) => `<div><span>${esc(k)}</span>${b ? `<b>${esc(v)}</b>` : `<span>${esc(v)}</span>`}</div>`).join('')}</div>` : '';
+    return `<div class="overlay" data-act="scrim"><div class="dialog sm-dlg" role="dialog" aria-modal="true" aria-label="Summary: ${esc(d.title)}">
+      <div class="sm-card${dense}"><div class="sm-head"><small>${esc(d.title)}${d.bigLabel ? ' · ' + esc(d.bigLabel) : ''}</small><b>${money(Math.abs(d.big), d.cur)}</b><span>${esc(d.sub)}</span></div>
+        <div class="sm-rows">${rows}</div>${foot}</div>
+      <textarea class="sm-txt" id="sm-txt" readonly hidden aria-label="Summary as text">${esc(smText(d))}</textarea>
+      <div class="dlg-actions"><button type="button" class="btn-ghost" data-act="sm-copy" title="Copy this list as plain text to paste in Messenger">Copy as text</button><button type="button" class="btn" data-act="cancel" title="Close the summary">Done</button></div>
+    </div></div>`;
+  }
+  function smText(d) {
+    const out = [d.title];
+    if (d.bigLabel) out.push(`${d.bigLabel}: ${money(d.big, d.cur)}`);
+    for (const x of d.rows) out.push(`${x.name}${x.tag ? ` (${x.tag})` : ''}: ${money(x.amt, d.cur)}${x.paid ? ' ✓' : ''}`);
+    if (d.foot.length) { out.push('—'); for (const [k, v] of d.foot) out.push(`${k}: ${v}`); }
+    return out.join('\n');
+  }
+  function smCopy() {
+    const ta = document.getElementById('sm-txt'), text = ta ? ta.value : '';
+    const fallback = () => { if (!ta) return; ta.hidden = false; ta.focus(); ta.select(); toast('Select all and copy'); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast('Summary copied — paste it in Messenger'), fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  }
   function closeDlg() { dlg = null; $modal.innerHTML = ''; }
   function saveSent() {
     const amt = Math.round(num(dlg.amt) * 100) / 100, err = document.getElementById('dlg-err');
@@ -621,7 +723,8 @@
     const t = today(), mk = vm(), prevSent = (S.sent || {})[mk];
     const ticked = dlg.tick ? otherOpen(mk) : [];
     if (!S.sent) S.sent = {};
-    S.sent[mk] = { amt, date: ymd(t), rate: vmRate() || null };
+    if (dlg.cur === 'other' && vmRate()) { const other = Math.round(num(dlg.amt)); S.sent[mk] = { amt: Math.round(other / vmRate() * 100) / 100, other, date: ymd(t), rate: vmRate() }; }
+    else S.sent[mk] = { amt, date: ymd(t), rate: vmRate() || null };
     for (const { it, k } of ticked) it.paid = (it.paid || []).concat(k);
     save(); closeDlg(); render();
     toast(ticked.length ? `Saved · ${ticked.length} cost${ticked.length === 1 ? '' : 's'} ticked` : 'Money sent saved', { label: 'Undo', run: () => {
@@ -1651,6 +1754,7 @@
     else if (act === 'paid') togglePaid(+b.dataset.id);
     else if (act === 'pay') openPay();
     else if (act === 'sent') openSent();
+    else if (act === 'summary') { dlg = { kind: 'summary', list: b.dataset.list }; renderDlg(); }
     else if (act === 'subs') { const id = +b.dataset.id; if (openSubs.has(id)) openSubs.delete(id); else openSubs.add(id); render(); }
     else if (act === 'count') {
       const it = S.items.find(x => x.id === +b.dataset.id), mk = vm();
@@ -1717,6 +1821,14 @@
       if (act === 'ap-paste-clip') { apClip(); return; }
       if (act === 'cancel') closeDlg();
       else if (act === 'sent-save') saveSent();
+      else if (act === 'sm-copy') smCopy();
+      else if (act === 'sent-q') { dlg.amt = b.dataset.v; renderDlg(); }
+      else if (act === 'sent-cur') {
+        const r = vmRate(), v = num(dlg.amt);
+        if (dlg.cur === 'other') { dlg.cur = 'home'; dlg.amt = hasNum(dlg.amt) && r ? (Math.round(v / r * 100) / 100).toFixed(2) : dlg.amt; }
+        else { dlg.cur = 'other'; dlg.amt = hasNum(dlg.amt) && r ? String(Math.round(v * r)) : dlg.amt; }
+        renderDlg();
+      }
       else if (act === 'sent-del') { const mk = vm(), was = S.sent[mk]; delete S.sent[mk]; save(); closeDlg(); render(); toast('Money sent removed', { label: 'Undo', run: () => { S.sent[mk] = was; save(); render(); } }); }
       else if (act === 'save-ok') confirmSave();
       return;
@@ -1769,7 +1881,11 @@
   $modal.addEventListener('input', e => {
     if (dlg) {
       if (e.target.id === 'ap-paste') { dlg.text = e.target.value; dlg.err = null; const r = document.querySelector('[data-act="ap-paste-read"]'); if (r) r.disabled = !e.target.value.trim(); const er = document.querySelector('.ap-err'); if (er) er.remove(); return; }
-      if (e.target.id === 'sent-amt') { dlg.amt = e.target.value; const c = document.getElementById('sent-conv'); if (c) c.innerHTML = sentConv(); }
+      if (e.target.id === 'sent-amt') {
+        dlg.amt = e.target.value; const c = document.getElementById('sent-conv'); if (c) c.innerHTML = sentConv();
+        const v = num(dlg.amt);
+        document.querySelectorAll('.sm-chip').forEach(x => { const on = hasNum(dlg.amt) && Math.abs(v - +x.dataset.v) < 0.5; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      }
       return;
     }
     if (payDraft) {

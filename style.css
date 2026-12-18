@@ -697,3 +697,36 @@ button.ap-tk:hover { border-color: var(--home); color: var(--home); }
 .ap-paste::placeholder { font-family: Inter, system-ui, sans-serif; }
 .btn-ghost.ap-clip { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; width: 100%; }
 .ap-err { margin: 0; font-size: 13px; font-weight: 600; color: var(--red); }
+
+/* Summary of a tab (sm-) + Money sent chips */
+.sm-btns { display: flex; gap: 8px; flex: none; align-items: center; }
+.btn-ghost.sm-open { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.sm-ovh { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; }
+.sm-dlg { max-width: 420px; gap: 12px; padding: 12px; }
+.sm-card { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.sm-head { background: var(--hero-bg); color: var(--hero-ink); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.sm-head small { color: var(--hero-muted); font-size: 12px; font-weight: 600; }
+.sm-head b { font-family: var(--f-disp); font-weight: 800; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sm-head span { color: var(--hero-muted); font-size: 12px; }
+.sm-rows { padding: 2px 16px 4px; }
+.sm-r { display: flex; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line2); font-size: 14px; }
+.sm-r:last-child { border-bottom: 0; }
+.sm-n { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.sm-n small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.sm-a { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sm-r.paid .sm-n, .sm-r.paid .sm-a { color: var(--muted); }
+.sm-d1 .sm-r { padding: 4px 0; font-size: 13px; }
+.sm-d2 .sm-r { padding: 2px 0; font-size: 12px; }
+.sm-d2 .sm-head { padding: 10px 16px; }
+.sm-d2 .sm-head b { font-size: 22px; }
+.sm-foot { background: var(--other-tint); padding: 10px 16px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sm-foot div { display: flex; justify-content: space-between; gap: 8px; }
+.sm-txt { width: 100%; min-height: 160px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--field); color: var(--ink); font: 400 14px/1.5 ui-monospace, Menlo, monospace; padding: 10px; box-sizing: border-box; }
+.sm-lbl { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.link.sm-cur { font-size: 13px; min-height: 32px; }
+.sm-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sm-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--field); color: var(--ink); text-align: left; }
+.sm-chip b { font-variant-numeric: tabular-nums; font-size: 15px; }
+.sm-chip small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.sm-chip.on { border: 2px solid var(--btn); background: var(--other-tint); padding: 7px 11px; }
+@media (max-width: 380px) { .btn-ghost.sm-open { padding: 0 10px; } .btn.sum-btn { padding: 0 10px; } }
